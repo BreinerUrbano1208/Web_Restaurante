@@ -1,65 +1,52 @@
 # Web_Restaurante
 
-Versión web de la app del restaurante. Usa **el mismo servidor y la misma base de datos** que la app Android:
-lo que se pide en la web aparece en la app y al revés.
+Restaurante en la web: **proyecto independiente**, con su propio servidor y su propia base de datos.
+No comparte nada con la app Android anterior (ni servidor, ni base de datos, ni usuarios).
 
 ```
 Web_Restaurante/
-├── servidor/   Copia de Server_App_Restaurant (Node + Express + Supabase). Igual al de Render,
-│               más un cambio opcional: si existe ../web/dist, también entrega la página web.
-└── web/        Página web nueva (React + Vite + TypeScript). Reemplaza las pantallas de Compose.
+├── Codigo/
+│   ├── web/          Página web (React + Vite + TypeScript)
+│   └── referencias/  Material de diseño
+└── servidor/         API (Node + Express + PostgreSQL)
+    └── migrations/   000 crea las tablas base · 001–010 el resto · 011 carga el menú inicial (85 productos)
 ```
 
 ## Qué hace la web (por rol)
 
 | Rol | Pantallas |
 |---|---|
-| Sin sesión | Ver el menú, armar el carrito, crear cuenta / entrar |
-| Cliente | Menú, carrito (recoger, domicilio o en la mesa), mis pedidos en vivo, llamar al mesero / pedir la cuenta, perfil, eliminar cuenta |
+| Sin sesión | Inicio con vitrinas, menú con filtros, carrito, crear cuenta / entrar |
+| Cliente | Lo anterior + pagar (recoger, domicilio o en la mesa), mis pedidos en vivo, llamar al mesero, perfil |
 | Cocina | Tablero Nuevos → Preparando → Listos (se actualiza solo y suena con pedidos nuevos) |
 | Mesero | Mi salón (llamados, platos para servir, mesas), cuenta de la mesa, reservas |
-| Cajero | Pedidos activos (preparar, entregar, salir domicilio con repartidor, cancelar, método de pago), salón, caja (abrir/cerrar jornada), reservas |
-| Admin | Todo lo anterior + avisos, productos con foto, mesas, personal, repartidores, historial y cierres, datos del negocio |
+| Cajero | Pedidos activos, salón, caja (abrir/cerrar jornada), reservas |
+| Admin | Todo lo anterior + productos con foto, mesas, personal, repartidores, historial y cierres, datos del negocio |
 
-Las notificaciones push de Android se reemplazan en la web por **actualización automática cada pocos segundos**.
+## 1. Base de datos nueva (Supabase, gratis)
 
-## Correr en tu PC
+1. Crea un proyecto nuevo en https://supabase.com.
+2. Copia el enlace en **Connect → Session pooler** (es tu `DATABASE_URL`).
+3. Crea las tablas y el menú: en `servidor`, con tu `.env` lleno, ejecuta `npm install` y luego `npm run migrate`.
+   (Alternativa sin comandos: pega en **SQL Editor** cada archivo de `servidor/migrations`, en orden de 000 a 011.)
 
-```powershell
-cd web
-npm install
-npm run dev
-```
+## 2. Servidor
 
-Abre http://localhost:5173. Por defecto usa el servidor de Render (`https://server-app-restaurant.onrender.com`).
-Para usar otro servidor, copia `web/.env.example` a `web/.env` y cambia `VITE_API_URL`.
+Variables (ver `servidor/.env.example`): `DATABASE_URL`, `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
+`STAFF_PASSWORD`, `CAJERO_PASSWORD`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `TZ_LOCAL`.
+Opcionales: `BREVO_API_KEY` y `MAIL_FROM` (correos de verificación). `FIREBASE_SERVICE_ACCOUNT` no se usa en la web.
 
-Para correr también el servidor localmente:
+- En tu PC: `cd servidor` → `copy .env.example .env` (y llénalo) → `npm install` → `npm start` (puerto 3000).
+- En Render: Root Directory `servidor`, Build `npm install`, Start `npm start`, y las mismas variables.
 
-```powershell
-cd servidor
-copy .env.example .env   # y pon tus datos reales de Supabase
-npm install
-npm start
-```
+## 3. Web
 
-y en `web/.env`: `VITE_API_URL=http://localhost:3000`.
+- En tu PC: `cd Codigo/web` → `npm install` → `npm run dev`. Sin `.env` usa el servidor local `http://localhost:3000`.
+- En Vercel: Root Directory `Codigo/web`, Framework **Vite**, y la variable `VITE_API_URL=https://tu-servidor.onrender.com`
+  (sin `/api` al final). `vercel.json` y `public/_redirects` ya están listos.
 
-## Publicar
+## Seguridad
 
-**Opción A — Web aparte (recomendada, gratis):** sube la carpeta `web` a Vercel o Netlify.
-- Build: `npm run build` · Carpeta de salida: `dist`
-- Variable: `VITE_API_URL=https://server-app-restaurant.onrender.com`
-- `vercel.json` y `public/_redirects` ya están listos para que las rutas funcionen al recargar.
-
-**Opción B — Todo en Render:** sube `Web_Restaurante` completo como repositorio y en Render usa
-- Build: `cd web && npm install && npm run build && cd ../servidor && npm install`
-- Start: `cd servidor && npm start`
-
-El servidor detecta `web/dist` y entrega la página en `/` y la API en `/api/...` (el chequeo de salud queda en `/api/health`).
-
-## Seguridad antes de publicar
-
-- En `servidor/server.js`, `cors()` acepta cualquier origen. Cuando tengas el dominio de la web, limítalo:
+- Las claves solo van en `.env` (que nunca se sube) y en las variables de Render/Vercel.
+- `cors()` acepta cualquier origen. Cuando tengas el dominio de la web, limítalo en `servidor/server.js`:
   `app.use(cors({ origin: ['https://tu-web.vercel.app'] }))`.
-- La sesión se guarda en `localStorage` del navegador (como SessionStore en Android).

@@ -18,7 +18,7 @@ const { login, soloAdmin } = require('./lib/auth');
 
 const path = require('path');
 const fs = require('fs');
-const WEB = process.env.WEB_DIST || path.join(__dirname, '..', 'web', 'dist');
+const WEB = process.env.WEB_DIST || path.join(__dirname, '..', 'Codigo', 'web', 'dist');
 const hayWeb = fs.existsSync(path.join(WEB, 'index.html'));
 
 const app = express();
@@ -116,7 +116,7 @@ app.use('/api', require('./lib/jornada'));
 app.use('/api', require('./lib/uploads'));
 
 // ---------- Página web (opcional) ----------
-// Si existe la carpeta ../web/dist (después de "npm run build" en web), el mismo servidor entrega la página.
+// Si existe la carpeta ../Codigo/web/dist (después de "npm run build" en Codigo/web), el mismo servidor entrega la página.
 // Así la web y la API viven en un solo servicio de Render, sin problemas de CORS.
 if (hayWeb) {
   app.use(express.static(WEB, { index: false, maxAge: '1h' }));

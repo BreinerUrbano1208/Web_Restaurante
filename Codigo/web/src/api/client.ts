@@ -1,6 +1,7 @@
-// Cliente HTTP: el mismo servidor de Render que usa la app Android.
-// La URL se puede cambiar con VITE_API_URL en el archivo .env (por ejemplo http://localhost:3000 para pruebas).
-export const API_URL = (import.meta.env.VITE_API_URL || 'https://server-app-restaurant.onrender.com').replace(/\/+$/, '');
+// Cliente HTTP del servidor PROPIO de la web (proyecto aparte de la app Android: no comparten nada).
+// La dirección sale de VITE_API_URL (archivo .env en tu PC, o la variable en Vercel).
+// Sin VITE_API_URL: en tu PC usa el servidor local (http://localhost:3000); ya publicada usa el mismo dominio.
+export const API_URL = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:3000' : '')).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   status: number;
