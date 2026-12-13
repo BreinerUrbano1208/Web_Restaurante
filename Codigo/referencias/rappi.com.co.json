@@ -1,0 +1,65 @@
+{
+  "source": "https://www.rappi.com.co",
+  "tokens": {
+    "spacing": { "scale": [2, 4, 8, 12, 16, 24, 32], "base_unit": 4 },
+    "typography": {
+      "families": ["PP Object Sans"],
+      "scale": [
+        { "role": "section-title", "size": "20px", "weight": "500", "family": "PP Object Sans" },
+        { "role": "nav / tile label", "size": "16px", "weight": "400", "family": "PP Object Sans" },
+        { "role": "product name", "size": "14px", "weight": "400", "family": "PP Object Sans" },
+        { "role": "price", "size": "16px", "weight": "700", "family": "PP Object Sans" },
+        { "role": "merchant", "size": "12px", "weight": "500", "family": "PP Object Sans" },
+        { "role": "eta meta", "size": "10px", "weight": "400", "family": "PP Object Sans" }
+      ]
+    },
+    "colors": [
+      { "role": "page-background", "value": "#F7F8F9" },
+      { "role": "surface", "value": "#FFFFFF" },
+      { "role": "panel-neutral", "value": "#ECEFF3" },
+      { "role": "text-primary", "value": "#000000" },
+      { "role": "text-secondary", "value": "#464D59" },
+      { "role": "text-tertiary", "value": "#919AAA" },
+      { "role": "accent-add", "value": "#34C85A" },
+      { "role": "accent-brand-yellow", "value": "#FBDC25" },
+      { "role": "tile-restaurants", "value": "#FFF6F1" }
+    ],
+    "radius": ["9999px", "16px", "32px", "8px"],
+    "shadows": ["0 6px 14px rgba(33,34,36,0.08)", "0 -2px 8px rgba(33,34,36,0.06)"],
+    "image_ratios": [
+      { "usage": "product", "ratio": "1:1" },
+      { "usage": "category 3D object", "ratio": "1:1" }
+    ],
+    "grid": { "max_width": "960px", "columns": 3, "gutter": "24px" }
+  },
+  "taste": [
+    {
+      "name": "Weight carries the hierarchy, not size",
+      "trigger": "When a product card must show price, dish, merchant and ETA in 136px of width",
+      "decision": "Chose a 10/12/14/16/20px scale with weight 700 on price over large display sizes for headlines",
+      "reason": "Because in a scrolling carousel the price is the decision trigger; bolding it at 16px reads faster than enlarging the dish name",
+      "evidence": ["14px used 141 times, 12px 129 times", "700 weight on prices", "only 5 font sizes, max 20px"]
+    },
+    {
+      "name": "Green means add, nothing else",
+      "trigger": "When choosing where the brand-adjacent accent appears",
+      "decision": "Chose to reserve #34C85A for the circular + and primary CTA over tinting headers, links or section backgrounds",
+      "reason": "Because a hungry user scans for one action; a single-meaning color turns every card into a one-tap target",
+      "evidence": ["#34C85A covers 1.1% of the surface", "47 uses, all on add/accept controls"]
+    },
+    {
+      "name": "The photo is the card",
+      "trigger": "When framing dozens of products per screen",
+      "decision": "Chose borderless, shadowless product blocks on white over elevated cards with borders",
+      "reason": "Because food photos already carry color and texture; a frame would compete with the dish",
+      "evidence": ["no card shadows on product tiles", "only 4 elements use a 0.08 shadow", "1:1 photos at 136px"]
+    },
+    {
+      "name": "Playful objects only at the doorway",
+      "trigger": "When introducing categories (Restaurantes, Mercado, Farmacia)",
+      "decision": "Chose 3D illustrated objects on pastel 32px blocks at the entry level, while keeping product rows strictly photographic",
+      "reason": "Because personality at the top builds brand memory, while the product layer must stay factual so prices are trusted",
+      "evidence": ["#FFF6F1 and mint tiles with 32px radius", "3D renders at 80-185px", "product rows use real photos"]
+    }
+  ]
+}

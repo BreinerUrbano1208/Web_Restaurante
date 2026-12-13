@@ -1,0 +1,130 @@
+// Tipos de las respuestas del servidor (mismos campos que los DTO de la app Android).
+export type Rol = 'admin' | 'cocina' | 'cajero' | 'mesero' | 'cliente';
+export type Estado = 'RECIBIDO' | 'EN_PREPARACION' | 'LISTO' | 'EN_CAMINO' | 'ENTREGADO' | 'CANCELADO';
+export type TipoPedido = 'recoger' | 'domicilio' | 'mesa';
+export type MetodoPago = 'EFECTIVO' | 'TARJETA' | 'NEQUI' | 'DAVIPLATA' | 'BREB';
+
+export interface Producto {
+  id: number;
+  title: string;
+  description: string | null;
+  category: string;
+  price: number;
+  imageUrl: string | null;
+  available: boolean;
+}
+
+export interface Usuario {
+  id: number;
+  name: string;
+  lastName: string | null;
+  email: string;
+  phone: string;
+  role: Rol;
+  docType: string | null;
+  docNumber: string | null;
+  birthDate: string | null;
+  address: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  photo: string | null;
+  acceptedData: boolean;
+  active?: boolean;
+}
+
+export interface Sesion {
+  token: string;
+  role: Rol;
+  user: Usuario | null;
+}
+
+export interface ItemPedido { productId: number; name: string; price: number; quantity: number }
+
+export interface Repartidor { id: number; code: string; name: string; phone: string; active: boolean }
+
+export interface Pedido {
+  id: number;
+  customerName: string;
+  phone: string;
+  type: TipoPedido;
+  address: string | null;
+  neighborhood: string | null;
+  tableNumber: number | null;
+  note: string | null;
+  paymentMethod: MetodoPago;
+  status: Estado;
+  total: number;
+  cancelReason: string | null;
+  courier: { code: string; name: string; phone: string; departedAt: number | null } | null;
+  servedAt: number | null;
+  tip: number;
+  inc: number;
+  createdAt: number;
+  updatedAt: number;
+  items: ItemPedido[];
+}
+
+export interface Negocio {
+  name: string;
+  city: string;
+  whatsapp: string;
+  hours: string;
+  closeTime: string;
+  open: boolean;
+  incEnabled: boolean;
+  incRate: number;
+  tipEnabled: boolean;
+  tipRate: number;
+  paymentMethods: MetodoPago[];
+  messages: Record<string, string>;
+}
+
+export interface NegocioAdmin {
+  info: { name: string; city: string; whatsapp: string; hours: string; closeTime: string };
+  taxes: { incEnabled: boolean; incRate: number; tipEnabled: boolean; tipRate: number; electronicInvoice: boolean };
+  paymentMethods: MetodoPago[];
+  messages: Record<string, string>;
+}
+
+export interface MesaPublica {
+  id: number; number: number; capacity: number; zone: string | null; type: string;
+  waiterName: string | null; occupied: boolean; mine: boolean;
+}
+
+export interface Mesa {
+  id: number; number: number; capacity: number; active: boolean; occupied: boolean;
+  activeOrders: number; orderIds: number[]; zone: string | null; type: string;
+  waiterId: number | null; waiterName: string | null; joinable: boolean;
+  acceptsReservations: boolean; suggestTip: boolean;
+}
+
+export interface CuentaMesa {
+  number: number; orders: Pedido[]; total: number; subtotal: number; inc: number;
+  suggestedTip: number; tipRate: number; zone: string | null; capacity: number | null;
+  waiter: string | null; openedAt: number | null;
+}
+
+export interface ItemSalon { name: string; quantity: number; imageUrl: string | null }
+export interface PanelSalon {
+  calls: { id: number; table: number; type: 'mesero' | 'cuenta'; zone: string | null; minutes: number; total: number | null }[];
+  toServe: { orderId: number; table: number; zone: string | null; minutes: number; items: ItemSalon[] }[];
+  coming: { orderId: number; table: number; zone: string | null; status: Estado; minutes: number; items: ItemSalon[] }[];
+  tables: { number: number; zone: string | null; capacity: number; occupied: boolean }[];
+  pickupAndDelivery: number;
+}
+
+export interface Jornada {
+  id: number; open: boolean; openedAt: number; closedAt: number | null; openedBy: string;
+  openingCash: number; note: string | null; closedBy: string | null;
+  total: number; orders: number; cancelled: number; active: number; averageTicket: number;
+  byMethod: { method: MetodoPago; orders: number; total: number }[];
+}
+
+export interface Alerta {
+  id: string; kind: 'urgent' | 'info'; category: string; title: string; detail: string; minutes: number; orderId?: number;
+}
+
+export interface Reserva {
+  id: number; name: string; phone: string; people: number; date: string; time: string;
+  tables: number[] | null; status: 'SIN_CONFIRMAR' | 'CONFIRMADA' | 'CANCELADA'; note: string | null;
+}

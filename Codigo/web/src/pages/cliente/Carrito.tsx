@@ -1,0 +1,246 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { mensajeDe } from '../../api/client';
+import { pedidos, publico } from '../../api/endpoints';
+import type { MetodoPago, TipoPedido } from '../../api/types';
+import { avisar, useConfirmar } from '../../components/Avisos';
+import Icono, { type NombreIcono } from '../../components/Icono';
+import { CreandoPedido } from '../../components/Tienda';
+import { Aviso, Campo, Contador, Miniatura, Opcion, Vacio } from '../../components/ui';
+import { dinero, METODOS, PAGO, TIPO } from '../../lib/format';
+import { useDatos } from '../../lib/hooks';
+import { useCarrito } from '../../state/carrito';
+import { useNegocio } from '../../state/negocio';
+import { useSesion } from '../../state/sesion';
+
+const ENTREGA: { t: TipoPedido; icono: NombreIcono; titulo: string; desc: string; tono: number }[] = [
+  { t: 'recoger', icono: 'bolsa', titulo: 'Para recoger', desc: 'Pasas por él al local', tono: 3 },
+  { t: 'domicilio', icono: 'moto', titulo: 'A domicilio', desc: 'Te lo llevamos', tono: 5 },
+  { t: 'mesa', icono: 'mesa', titulo: 'Estoy en el local', desc: 'Te lo servimos en la mesa', tono: 4 },
+];
+const ICONO_PAGO: Record<MetodoPago, NombreIcono> = { EFECTIVO: 'billete', TARJETA: 'tarjeta', NEQUI: 'celular', DAVIPLATA: 'celular', BREB: 'celular' };
+const PASOS = ['Tu pedido', 'Entrega', 'Pago'];
+
+export default function Carrito() {
+  const carrito = useCarrito();
+  const { sesion } = useSesion();
+  const { negocio } = useNegocio();
+  const confirmar = useConfirmar();
+  const ir = useNavigate();
+  const u = sesion?.user;
+
+  const [paso, setPaso] = useState(0);
+  const [atras, setAtras] = useState(false);
+  const [tipo, setTipo] = useState<TipoPedido>('recoger');
+  const [mesa, setMesa] = useState<number | null>(null);
+  const [nombre, setNombre] = useState(u?.name ?? '');
+  const [celular, setCelular] = useState(u?.phone ?? '');
+  const [direccion, setDireccion] = useState(u?.address ?? '');
+  const [barrio, setBarrio] = useState(u?.neighborhood ?? '');
+  const [pago, setPago] = useState<MetodoPago>('EFECTIVO');
+  const [nota, setNota] = useState('');
+  const [creando, setCreando] = useState<{ listo: boolean; numero?: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const mesas = useDatos(publico.mesas, tipo === 'mesa' && paso === 1 ? 15_000 : 0, [tipo, paso]);
+  const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
+  useEffect(() => { if (!medios.includes(pago)) setPago(medios[0]); }, [medios, pago]);
+
+  const esPersonal = !!sesion && sesion.role !== 'cliente';
+  const cerrado = !!negocio && !negocio.open;
+
+  // Qué falta en el paso de entrega (para guiar sin formularios rojos).
+  const falta = (() => {
+    if (nombre.trim().length < 2) return 'Escribe tu nombre';
+    if (celular.replace(/\D/g, '').length < 7) return 'Escribe tu celular';
+    if (tipo === 'domicilio' && direccion.trim().length < 5) return 'Escribe la dirección';
+    if (tipo === 'domicilio' && barrio.trim().length < 2) return 'Escribe el barrio';
+    if (tipo === 'mesa' && !mesa) return 'Elige tu mesa';
+    return null;
+  })();
+
+  const irA = (n: number) => { setAtras(n < paso); setError(null); setPaso(n); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  const siguiente = () => {
+    if (paso === 0 && !sesion) { ir('/entrar', { state: { desde: '/carrito' } }); return; }
+    if (paso === 1 && falta) { setError(falta); return; }
+    irA(paso + 1);
+  };
+
+  const enviar = async () => {
+    setError(null); setOcupado(true); setCreando({ listo: false });
+    const inicio = Date.now();
+    const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      const r = await pedidos.crear({
+        customerName: nombre.trim(), phone: celular.trim(), type: tipo, paymentMethod: pago, note: nota.trim(),
+        ...(tipo === 'mesa' ? { tableNumber: mesa! } : {}),
+        ...(tipo === 'domicilio' ? { address: direccion.trim(), neighborhood: barrio.trim() } : {}),
+        items: carrito.lineas.map((l) => ({ productId: l.producto.id, quantity: l.cantidad })),
+      });
+      await esperar(Math.max(0, 2300 - (Date.now() - inicio)));
+      setCreando({ listo: true, numero: r.id });
+      await esperar(1300);
+      carrito.vaciar();
+      ir('/mis-pedidos', { state: { nuevo: r.id } });
+    } catch (err) {
+      setCreando(null);
+      setError(mensajeDe(err));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const vaciar = async () => {
+    if (await confirmar({ titulo: '¿Vaciar el carrito?', texto: 'Se quitarán todos los productos.', boton: 'Vaciar', peligro: true, icono: 'basura' })) {
+      carrito.vaciar();
+      avisar('Carrito vacío', 'info');
+    }
+  };
+
+  if (!carrito.lineas.length) {
+    return (
+      <div style={{ maxWidth: 520, margin: '40px auto' }}>
+        <Vacio icono="carrito">
+          <h2 style={{ color: 'var(--tinta)' }}>Tu carrito está vacío</h2>
+          <p>Mira el menú y agrega lo que se te antoje.</p>
+          <Link to="/productos" className="btn btn-primario">Ver el menú</Link>
+        </Vacio>
+      </div>
+    );
+  }
+
+  const entrega = ENTREGA.find((e) => e.t === tipo)!;
+
+  return (
+    <>
+      {creando && <CreandoPedido listo={creando.listo} numero={creando.numero} />}
+      <h1 style={{ marginBottom: 18 }}>Tu pedido</h1>
+      <div className="pasos-cabeza" role="list">
+        {PASOS.map((t, i) => (
+          <button key={t} role="listitem" className={`paso-chip ${i < paso ? 'hecho' : i === paso ? 'ahora' : ''}`}
+            disabled={i >= paso} onClick={() => irA(i)} aria-current={i === paso ? 'step' : undefined}>
+            <b>{i < paso ? <Icono n="check" size={15} /> : i + 1}</b><span>{t}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="checkout">
+        <section key={paso} className={`paso-panel ${atras ? 'atras' : ''}`}>
+          {paso === 0 && (
+            <>
+              <h2>Revisa tu pedido</h2>
+              <p className="muted">Cambia cantidades o agrega una indicación para la cocina.</p>
+              {carrito.lineas.map(({ producto: p, cantidad }) => (
+                <div key={p.id} className="linea-carrito">
+                  <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
+                  <div className="info"><strong>{p.title}</strong><span className="muted">{dinero(p.price)} c/u</span></div>
+                  <Contador valor={cantidad} cambiar={(v) => { carrito.poner(p, v); if (!v) avisar(`Quitamos ${p.title}`, 'info'); }} />
+                  <strong style={{ minWidth: 84, textAlign: 'right' }}>{dinero(p.price * cantidad)}</strong>
+                </div>
+              ))}
+              <Campo label="¿Alguna indicación? (opcional)">
+                <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Sin cebolla, salsas aparte, bien tostado…" />
+              </Campo>
+              <div className="paso-acciones">
+                <button className="btn btn-texto" onClick={vaciar}><Icono n="basura" size={17} /> Vaciar</button>
+                <Link to="/productos" className="btn btn-borde">Agregar más</Link>
+                <button className="btn btn-primario btn-grande" onClick={siguiente}>
+                  {sesion ? 'Continuar' : 'Entra para continuar'} <Icono n="flecha" size={18} />
+                </button>
+              </div>
+            </>
+          )}
+
+          {paso === 1 && (
+            <>
+              <h2>¿Cómo lo quieres?</h2>
+              <p className="muted">Elige y completa tus datos.</p>
+              <div className="opciones" style={{ marginBottom: 20 }}>
+                {ENTREGA.map((e) => (
+                  <Opcion key={e.t} icono={e.icono} titulo={e.titulo} desc={e.desc} tono={e.tono} sel={tipo === e.t} onClick={() => { setTipo(e.t); setError(null); }} />
+                ))}
+              </div>
+
+              <div className="form">
+                {tipo === 'mesa' && (
+                  <Campo label="Toca tu mesa">
+                    {mesas.cargando && !mesas.datos ? <span className="muted">Buscando mesas…</span> : (
+                      <div className="mesas">
+                        {(mesas.datos ?? []).map((m) => {
+                          const ocupada = m.occupied && !m.mine;
+                          return (
+                            <button type="button" key={m.id} className={`mesa ${mesa === m.number ? 'sel' : ''} ${ocupada ? 'ocupada' : ''}`}
+                              onClick={() => { setMesa(m.number); setError(null); }}>
+                              <strong>{m.number}</strong>
+                              <span className="chico">{m.mine ? 'Tu mesa' : ocupada ? 'Ocupada' : m.zone ?? `${m.capacity} pers.`}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Campo>
+                )}
+                <div className="fila">
+                  <Campo label="Tu nombre"><input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="given-name" /></Campo>
+                  <Campo label="Celular"><input value={celular} onChange={(e) => setCelular(e.target.value)} inputMode="tel" placeholder="300 123 4567" autoComplete="tel" /></Campo>
+                </div>
+                {tipo === 'domicilio' && (
+                  <div className="fila">
+                    <Campo label="Dirección"><input value={direccion} onChange={(e) => setDireccion(e.target.value)} maxLength={120} placeholder="Cra 10 # 20-30, apto 401" autoComplete="street-address" /></Campo>
+                    <Campo label="Barrio o conjunto"><input value={barrio} onChange={(e) => setBarrio(e.target.value)} maxLength={80} /></Campo>
+                  </div>
+                )}
+              </div>
+              {error && <div style={{ marginTop: 16 }}><Aviso>{error}</Aviso></div>}
+              <div className="paso-acciones">
+                <button className="btn btn-borde" onClick={() => irA(0)}><Icono n="atras" size={18} /> Atrás</button>
+                <button className="btn btn-primario btn-grande" onClick={siguiente}>Continuar <Icono n="flecha" size={18} /></button>
+              </div>
+            </>
+          )}
+
+          {paso === 2 && (
+            <>
+              <h2>¿Cómo vas a pagar?</h2>
+              <p className="muted">{tipo === 'domicilio' ? 'Pagas cuando te llegue el pedido.' : tipo === 'mesa' ? 'Pagas al final, en la mesa.' : 'Pagas al recoger.'}</p>
+              <div className="opciones">
+                {medios.map((m) => <Opcion key={m} icono={ICONO_PAGO[m]} titulo={PAGO[m]} sel={pago === m} onClick={() => setPago(m)} />)}
+              </div>
+              {cerrado && <div style={{ marginTop: 16 }}><Aviso tipo="info">Estamos cerrados: podrás enviar el pedido cuando abramos.</Aviso></div>}
+              {esPersonal && <div style={{ marginTop: 16 }}><Aviso tipo="info">Estás con una cuenta del personal. Para pedir, entra con una cuenta de cliente.</Aviso></div>}
+              {error && <div style={{ marginTop: 16 }}><Aviso>{error}</Aviso></div>}
+              <div className="paso-acciones">
+                <button className="btn btn-borde" onClick={() => irA(1)}><Icono n="atras" size={18} /> Atrás</button>
+                <button className="btn btn-primario btn-grande" disabled={ocupado || esPersonal} onClick={enviar}>
+                  {ocupado ? <><span className="spinner" style={{ borderTopColor: 'currentColor' }} /> Enviando…</> : <>Confirmar pedido · {dinero(carrito.total)}</>}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+
+        <aside className="resumen-pedido" aria-label="Resumen">
+          <div className="mi-pedido-cabeza"><h2>Resumen</h2><span className="muted chico">{carrito.unidades} {carrito.unidades === 1 ? 'producto' : 'productos'}</span></div>
+          <div className="mantel">
+            {carrito.lineas.map(({ producto: p, cantidad }) => (
+              <div key={p.id} className="plato-en-mesa">
+                <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
+                <div>{p.title}<small>{cantidad} × {dinero(p.price)}</small></div>
+                <b>{dinero(p.price * cantidad)}</b>
+              </div>
+            ))}
+          </div>
+          <div className="resumen-filas">
+            {paso >= 1 && <div className="resumen-dato"><Icono n={entrega.icono} size={18} />{tipo === 'mesa' && mesa ? `Mesa ${mesa}` : TIPO[tipo]}{tipo === 'domicilio' && direccion ? ` · ${direccion}` : ''}</div>}
+            {paso >= 2 && <div className="resumen-dato"><Icono n={ICONO_PAGO[pago]} size={18} />Pago en {PAGO[pago]}</div>}
+            {nota && <div className="resumen-dato"><Icono n="nota" size={18} />{nota}</div>}
+            <div className="linea" style={{ marginTop: 6 }}><span className="muted">Total</span><span className="total">{dinero(carrito.total)}</span></div>
+            {tipo === 'domicilio' && paso >= 1 && <p className="muted chico">El valor del domicilio te lo confirma el restaurante.</p>}
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}

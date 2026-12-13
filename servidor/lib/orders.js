@@ -1,0 +1,632 @@
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const pool = require('./db');
+const { METODOS_PAGO, celularColombiano, error, asyncH, limitador } = require('./helpers');
+const { personal, soloAdmin, cajeroAdmin, salon, soloCliente, ROLES } = require('./auth');
+const negocio = require('./negocio');
+const push = require('./push');
+
+const router = express.Router();
+
+const TZ = process.env.TZ_LOCAL || 'America/Bogota';
+// EN_CAMINO solo existe en domicilios. Cocina no lo ve y ya no se puede cancelar.
+const EN_COCINA = ['RECIBIDO', 'EN_PREPARACION', 'LISTO'];
+const ACTIVOS = [...EN_COCINA, 'EN_CAMINO'];
+const CERRADOS = ['ENTREGADO', 'CANCELADO'];
+
+// Cada estado solo puede avanzar al siguiente. destino -> { previo requerido, roles que pueden hacerlo }
+const TRANSICIONES = {
+  EN_PREPARACION: { previo: 'RECIBIDO', roles: [ROLES.COCINA, ROLES.CAJERO, ROLES.ADMIN] },
+  LISTO: { previo: 'EN_PREPARACION', roles: [ROLES.COCINA, ROLES.CAJERO, ROLES.ADMIN] },
+  ENTREGADO: { previo: 'LISTO', roles: [ROLES.CAJERO, ROLES.ADMIN, ROLES.MESERO] },
+};
+
+const limitePedidos = limitador(40, 10 * 60 * 1000, 'Demasiados pedidos seguidos. Espera unos minutos.');
+
+// ---------- Ayudas ----------
+const SELECT_PEDIDOS = `
+  select p.*,
+         coalesce(
+           json_agg(json_build_object('productId', d.producto_id, 'name', d.nombre_producto,
+                                      'price', d.precio_unitario, 'quantity', d.cantidad) order by d.id)
+             filter (where d.id is not null),
+           '[]'::json) as items
+    from pedidos p
+    left join detalle_pedido d on d.pedido_id = p.id`;
+
+const aRepartidorPedido = (r) => ({
+  code: r.repartidor_codigo,
+  name: r.repartidor_nombre,
+  phone: r.repartidor_telefono,
+  departedAt: r.salida_en ? r.salida_en.getTime() : null,
+});
+
+const aPedido = (r) => ({
+  id: r.id,
+  customerName: r.nombre_cliente,
+  phone: r.celular,
+  type: r.tipo,
+  address: r.direccion,
+  neighborhood: r.barrio,
+  tableNumber: r.numero_mesa,
+  note: r.observaciones,
+  paymentMethod: r.metodo_pago,
+  status: r.estado,
+  total: Number(r.total),
+  cancelReason: r.motivo_cancelacion,
+  courier: r.repartidor_nombre ? aRepartidorPedido(r) : null,
+  servedAt: r.servido_en ? r.servido_en.getTime() : null,
+  tip: Number(r.propina || 0),
+  inc: Number(r.inc || 0),
+  createdAt: r.creado_en.getTime(),
+  updatedAt: r.actualizado_en.getTime(),
+  items: r.items.map((i) => ({
+    productId: i.productId,
+    name: i.name,
+    price: Number(i.price),
+    quantity: i.quantity,
+  })),
+});
+
+const parseId = (valor) => {
+  const n = Number(valor);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+// Avisa al cliente dueño del pedido; si cocina lo dejó LISTO, también avisa al cajero.
+async function avisarCambio(id, estado) {
+  try {
+    const { rows } = await pool.query('select usuario_id, tipo, numero_mesa from pedidos where id = $1', [id]);
+    if (!rows.length) return;
+    push.avisarEstadoCliente(rows[0].usuario_id, id, estado);
+    if (estado === 'LISTO') {
+      const donde = rows[0].tipo === 'mesa' ? `Mesa ${rows[0].numero_mesa}` : rows[0].tipo;
+      push.avisarRoles([ROLES.CAJERO, ROLES.MESERO], { titulo: 'Pedido listo', texto: `#${id} (${donde}) está listo`, datos: { tipo: 'listo', pedidoId: id } });
+    }
+  } catch (e) { console.error('avisarCambio:', e.message); }
+}
+
+async function obtenerPedido(id) {
+  const { rows } = await pool.query(`${SELECT_PEDIDOS} where p.id = $1 group by p.id`, [id]);
+  return rows.length ? aPedido(rows[0]) : null;
+}
+
+// Cocina solo ve pedidos activos. El cajero ve además los entregados/cancelados de la jornada abierta.
+// El historial completo es del administrador.
+const puedeVer = (rol, estado) => rol === ROLES.ADMIN || rol === ROLES.CAJERO || rol === ROLES.MESERO || EN_COCINA.includes(estado);
+
+// ---------- Cliente: crear pedido y ver su estado (sin contraseña) ----------
+// Para pedir hay que tener cuenta (sesión de cliente).
+router.post('/orders', soloCliente, limitePedidos, asyncH(async (req, res) => {
+  const b = req.body || {};
+
+  const nombre = typeof b.customerName === 'string' ? b.customerName.trim() : '';
+  if (nombre.length < 2 || nombre.length > 60) return error(res, 400, 'Escribe tu nombre (entre 2 y 60 letras).');
+
+  const celular = celularColombiano(b.phone);
+  if (!celular) return error(res, 400, 'Escribe un celular colombiano válido (10 números, empieza por 3).');
+
+  // El cliente pide para recoger, a domicilio o desde su mesa (estoy en el restaurante).
+  if (!['recoger', 'domicilio', 'mesa'].includes(b.type)) {
+    return error(res, 400, 'Elige si es para recoger, a domicilio o en tu mesa.');
+  }
+  let mesa = null;
+  if (b.type === 'mesa') {
+    mesa = Number(b.tableNumber);
+    if (!Number.isInteger(mesa) || mesa < 1 || mesa > 200) return error(res, 400, 'Elige tu mesa.');
+  }
+  let direccion = null;
+  let barrio = null;
+  if (b.type === 'domicilio') {
+    direccion = typeof b.address === 'string' ? b.address.trim() : '';
+    barrio = typeof b.neighborhood === 'string' ? b.neighborhood.trim() : '';
+    if (direccion.length < 5 || direccion.length > 120) return error(res, 400, 'Escribe la dirección de entrega (mínimo 5 letras).');
+    if (barrio.length < 2 || barrio.length > 80) return error(res, 400, 'Escribe el barrio o conjunto.');
+  }
+
+  const metodo = b.paymentMethod === undefined || b.paymentMethod === null
+    ? 'EFECTIVO'
+    : String(b.paymentMethod).toUpperCase();
+  if (!METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige un método de pago válido.');
+
+  const nota = typeof b.note === 'string' ? b.note.trim() : '';
+  if (nota.length > 300) return error(res, 400, 'Las observaciones son muy largas (máximo 300 caracteres).');
+
+  if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50) {
+    return error(res, 400, 'El pedido no tiene productos.');
+  }
+  const cantidades = new Map();
+  for (const it of b.items) {
+    const pid = Number(it?.productId);
+    const qty = Number(it?.quantity);
+    if (!Number.isInteger(pid) || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+      return error(res, 400, 'Hay un producto o cantidad no válida.');
+    }
+    cantidades.set(pid, (cantidades.get(pid) || 0) + qty);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+
+    const jor = await client.query('select id from jornadas where cerrada_en is null');
+    if (!jor.rowCount) {
+      await client.query('rollback');
+      return error(res, 409, 'El restaurante está cerrado. Intenta más tarde.');
+    }
+    const jornadaId = jor.rows[0].id;
+
+    if (mesa !== null) {
+      const m = await client.query('select 1 from mesas where numero = $1 and activa = true', [mesa]);
+      if (!m.rowCount) {
+        await client.query('rollback');
+        return error(res, 409, 'Esa mesa no está disponible. Elige otra.');
+      }
+    }
+
+    const ids = [...cantidades.keys()];
+    const { rows: prods } = await client.query(
+      'select id, titulo, precio from productos where id = any($1::int[]) and disponible = true', [ids]);
+    if (prods.length !== ids.length) {
+      await client.query('rollback');
+      return error(res, 409, 'Algún producto ya no está disponible. Actualiza el menú.');
+    }
+
+    // Precio y nombre salen de la base de datos, nunca de la app.
+    let centavos = 0;
+    for (const p of prods) centavos += Math.round(Number(p.precio) * 100) * cantidades.get(p.id);
+    const total = centavos / 100;
+
+    const ped = await client.query(
+      `insert into pedidos (nombre_cliente, celular, tipo, numero_mesa, direccion, barrio, observaciones, total, estado, metodo_pago, jornada_id, usuario_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,'RECIBIDO',$9,$10,$11) returning id`,
+      [nombre, celular, b.type, mesa, direccion, barrio, nota, total, metodo, jornadaId, req.uid]);
+    const pedidoId = ped.rows[0].id;
+
+    await client.query(
+      `insert into detalle_pedido (pedido_id, producto_id, nombre_producto, cantidad, precio_unitario)
+       select $1, x.id, x.nombre, x.cant, x.precio
+         from unnest($2::int[], $3::text[], $4::int[], $5::numeric[]) as x(id, nombre, cant, precio)`,
+      [pedidoId, prods.map((p) => p.id), prods.map((p) => p.titulo),
+       prods.map((p) => cantidades.get(p.id)), prods.map((p) => p.precio)]);
+
+    await client.query('commit');
+    res.status(201).json({ id: pedidoId, total, status: 'RECIBIDO' });
+    const etiqueta = b.type === 'domicilio' ? 'a domicilio' : 'para recoger';
+    const etiquetaFinal = b.type === 'mesa' ? `en la mesa ${mesa}` : etiqueta;
+    push.avisarRoles([ROLES.CAJERO, ROLES.ADMIN, ROLES.MESERO], {
+      titulo: `Nuevo pedido ${etiquetaFinal}`, texto: `#${pedidoId} de ${nombre} · $${total.toLocaleString('es-CO')}`,
+      datos: { tipo: 'nuevo', pedidoId } });
+    push.avisarRoles([ROLES.COCINA], {
+      titulo: 'Nuevo pedido en cocina', texto: `#${pedidoId} ${etiquetaFinal}`, datos: { tipo: 'nuevo', pedidoId } });
+    push.avisarEstadoCliente(req.uid, pedidoId, 'RECIBIDO');
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+// Para "Mi pedido": estado, tipo, total y productos. No expone nombre, celular ni dirección.
+// ¿La petición trae la sesión del cliente dueño del pedido? (el teléfono del repartidor solo se le muestra a él)
+function esDueno(req, usuarioId) {
+  try {
+    const h = req.headers.authorization || '';
+    if (!h.startsWith('Bearer ') || !usuarioId) return false;
+    const d = jwt.verify(h.slice(7), process.env.JWT_SECRET);
+    return d.rol === ROLES.CLIENTE && d.uid === usuarioId;
+  } catch { return false; }
+}
+
+router.get('/orders/:id/status', asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const p = await obtenerPedido(id);
+  if (!p) return error(res, 404, 'Pedido no encontrado.');
+  const dueno = esDueno(req, (await pool.query('select usuario_id from pedidos where id = $1', [id])).rows[0]?.usuario_id);
+  res.json({
+    id: p.id,
+    status: p.status,
+    courier: dueno ? p.courier : null,
+    servedAt: p.servedAt,
+    cancelReason: p.cancelReason,
+    type: p.type,
+    tableNumber: p.tableNumber,
+    total: p.total,
+    items: p.items.map((i) => ({ name: i.name, quantity: i.quantity, price: i.price })),
+  });
+}));
+
+// ---------- Cocina y administrador ----------
+// Lista (por defecto, pedidos activos). Filtros: ?status=RECIBIDO  ?table=5
+router.get('/orders', personal, asyncH(async (req, res) => {
+  const where = [];
+  const params = [];
+
+  if (req.query.status) {
+    const estado = String(req.query.status).toUpperCase();
+    if (![...ACTIVOS, ...CERRADOS].includes(estado)) return error(res, 400, 'Estado no válido.');
+    if (!puedeVer(req.rol, estado)) return error(res, 403, 'No tienes permiso para ver estos pedidos.');
+    params.push(estado);
+    where.push(`p.estado = $${params.length}`);
+    if ((req.rol === ROLES.CAJERO || req.rol === ROLES.MESERO) && CERRADOS.includes(estado)) {
+      where.push('p.jornada_id = (select id from jornadas where cerrada_en is null)');
+    }
+  } else {
+    params.push(req.rol === ROLES.COCINA ? EN_COCINA : ACTIVOS);
+    where.push(`p.estado = any($${params.length}::text[])`);
+  }
+
+  if (req.query.table !== undefined && req.query.table !== '') {
+    const mesa = parseId(req.query.table);
+    if (!mesa) return error(res, 400, 'Número de mesa no válido.');
+    params.push(mesa);
+    where.push(`p.numero_mesa = $${params.length}`);
+  }
+
+  const { rows } = await pool.query(
+    `${SELECT_PEDIDOS} where ${where.join(' and ')} group by p.id order by p.creado_en asc, p.id asc limit 200`,
+    params);
+  res.json(rows.map(aPedido));
+}));
+
+router.get('/orders/:id', personal, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const pedido = await obtenerPedido(id);
+  if (!pedido) return error(res, 404, 'Pedido no encontrado.');
+  if (!puedeVer(req.rol, pedido.status)) return error(res, 403, 'No tienes permiso para ver este pedido.');
+  res.json(pedido);
+}));
+
+// Avanza el estado: RECIBIDO -> EN_PREPARACION -> LISTO -> ENTREGADO
+router.patch('/orders/:id/status', personal, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const destino = String(req.body?.status || '').toUpperCase();
+  if (destino === 'CANCELADO') return error(res, 400, 'Para cancelar usa la opción cancelar.');
+  const regla = TRANSICIONES[destino];
+  if (!regla) return error(res, 400, 'Estado no válido. Usa EN_PREPARACION, LISTO o ENTREGADO.');
+  if (!regla.roles.includes(req.rol)) return error(res, 403, 'No tienes permiso para esta acción.');
+  let previo = regla.previo;
+
+  // Los domicilios no pasan de LISTO a ENTREGADO: primero salen con "Salir pedido" (EN_CAMINO).
+  if (destino === 'ENTREGADO') {
+    const t = await pool.query('select tipo, estado from pedidos where id = $1', [id]);
+    if (t.rowCount && t.rows[0].tipo === 'domicilio') {
+      if (t.rows[0].estado === 'LISTO') return error(res, 409, 'Primero registra la salida del domicilio con los datos del repartidor.');
+      previo = 'EN_CAMINO';
+    }
+  }
+
+  // Los pedidos de mesa se cierran con "Facturar", no con "Entregado".
+  const r = await pool.query(
+    `update pedidos set estado = $1, actualizado_en = now()
+      where id = $2 and estado = $3 and not (tipo = 'mesa' and $1 = 'ENTREGADO') returning id`,
+    [destino, id, previo]);
+  if (!r.rowCount) {
+    const actual = await pool.query('select estado, tipo from pedidos where id = $1', [id]);
+    if (!actual.rowCount) return error(res, 404, 'Pedido no encontrado.');
+    if (actual.rows[0].tipo === 'mesa' && destino === 'ENTREGADO') {
+      return error(res, 409, 'Los pedidos de mesa se cierran con Facturar desde la pestaña Mesas.');
+    }
+    return error(res, 409, `El pedido está en estado ${actual.rows[0].estado}; no se puede pasar a ${destino}.`);
+  }
+  const actualizado = await obtenerPedido(id);
+  res.json(actualizado);
+  await avisarCambio(id, destino);
+}));
+
+// Salir pedido (domicilio): LISTO -> EN_CAMINO. Guarda el repartidor y la hora de salida y avisa al cliente.
+// Body: { courier: "R-07" o "Carlos", departureTime?: ISO (por defecto, ahora) }
+const horaLocal = (d) => new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ }).format(d);
+
+router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const q = typeof req.body?.courier === 'string' ? req.body.courier.trim() : '';
+  if (!q) return error(res, 400, 'Escribe el código o el nombre del repartidor.');
+
+  let salida = new Date();
+  if (req.body?.departureTime !== undefined && req.body.departureTime !== null && req.body.departureTime !== '') {
+    salida = new Date(req.body.departureTime);
+    const ahora = Date.now();
+    if (Number.isNaN(salida.getTime()) || salida.getTime() < ahora - 12 * 3600e3 || salida.getTime() > ahora + 10 * 60e3) {
+      return error(res, 400, 'La hora de salida no es válida.');
+    }
+  }
+
+  // Primero el código exacto; si no, por nombre (debe haber un solo repartidor que coincida).
+  let { rows } = await pool.query('select * from repartidores where activo and upper(codigo) = upper($1)', [q]);
+  if (!rows.length) {
+    const patron = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    rows = (await pool.query('select * from repartidores where activo and nombre ilike $1 order by nombre limit 5', [patron])).rows;
+    if (rows.length > 1) return error(res, 409, `Hay varios repartidores con ese nombre (${rows.map((x) => x.codigo).join(', ')}). Usa el código.`);
+  }
+  if (!rows.length) return error(res, 404, 'No encontramos ese repartidor. Revisa el código o el nombre.');
+  const rp = rows[0];
+
+  const r = await pool.query(
+    `update pedidos set estado = 'EN_CAMINO', repartidor_id = $2, repartidor_codigo = $3, repartidor_nombre = $4,
+            repartidor_telefono = $5, salida_en = $6, actualizado_en = now()
+      where id = $1 and tipo = 'domicilio' and estado = 'LISTO' returning usuario_id`,
+    [id, rp.id, rp.codigo, rp.nombre, rp.telefono, salida]);
+  if (!r.rowCount) {
+    const a = await pool.query('select tipo, estado from pedidos where id = $1', [id]);
+    if (!a.rowCount) return error(res, 404, 'Pedido no encontrado.');
+    if (a.rows[0].tipo !== 'domicilio') return error(res, 400, 'Solo los domicilios llevan repartidor.');
+    const e = a.rows[0].estado;
+    return error(res, 409, e === 'EN_CAMINO' ? 'Este domicilio ya salió.'
+      : ['RECIBIDO', 'EN_PREPARACION'].includes(e) ? 'El pedido todavía no está listo.'
+      : `El pedido está en estado ${e}; no puede salir.`);
+  }
+  const pedido = await obtenerPedido(id);
+  res.json(pedido);
+
+  push.avisarUsuario(r.rows[0].usuario_id, {
+    titulo: 'Tu domicilio ya salió',
+    texto: `${rp.nombre} (${rp.codigo}) lleva tu pedido #${id}. Salió a las ${horaLocal(salida)}.`,
+    datos: { tipo: 'estado', pedidoId: id, estado: 'EN_CAMINO', courierName: rp.nombre, courierCode: rp.codigo,
+             courierPhone: rp.telefono, departedAt: salida.getTime() },
+  });
+}));
+
+// Mis pedidos (cliente con sesión): los más recientes primero.
+router.get('/cuentas/me/orders', soloCliente, asyncH(async (req, res) => {
+  const { rows } = await pool.query(
+    `${SELECT_PEDIDOS} where p.usuario_id = $1 group by p.id order by p.id desc limit 50`, [req.uid]);
+  res.json(rows.map(aPedido));
+}));
+
+// ---------- Cajero: cuenta de una mesa ----------
+const numeroMesa = (v) => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 200 ? n : null;
+};
+
+// Pedidos pendientes de pago de una mesa (la cuenta abierta).
+router.get('/tables/:numero/account', salon, asyncH(async (req, res) => {
+  const n = numeroMesa(req.params.numero);
+  if (!n) return error(res, 400, 'Mesa no válida.');
+  const { rows } = await pool.query(
+    `${SELECT_PEDIDOS} where p.tipo = 'mesa' and p.numero_mesa = $1 and p.estado = any($2::text[])
+      group by p.id order by p.id`, [n, ACTIVOS]);
+  const orders = rows.map(aPedido);
+  const cfg = await negocio.leerTodo();
+  const sub = orders.reduce((s, o) => s + o.total, 0);
+  const t = negocio.totales(sub, cfg.impuestos);
+  const m = await pool.query('select zona, capacidad, propina_sugerida, (select nombre from usuarios u where u.id = mesas.mesero_id) as mesero from mesas where numero = $1', [n]);
+  const info = m.rows[0] || {};
+  res.json({
+    number: n, orders, total: t.total, subtotal: t.subtotal, inc: t.inc,
+    suggestedTip: info.propina_sugerida === false ? 0 : t.suggestedTip, tipRate: t.tipRate,
+    zone: info.zona || null, capacity: info.capacidad || null, waiter: info.mesero || null,
+    openedAt: orders.length ? orders[0].createdAt : null,
+  });
+}));
+
+// El cajero carga un pedido a una mesa (ej.: en la mesa 1 pidieron un jugo).
+router.post('/tables/:numero/orders', salon, asyncH(async (req, res) => {
+  const n = numeroMesa(req.params.numero);
+  if (!n) return error(res, 400, 'Mesa no válida.');
+  const b = req.body || {};
+  const nota = typeof b.note === 'string' ? b.note.trim() : '';
+  if (nota.length > 300) return error(res, 400, 'Las observaciones son muy largas (máximo 300 caracteres).');
+  if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50) {
+    return error(res, 400, 'El pedido no tiene productos.');
+  }
+  const cantidades = new Map();
+  for (const it of b.items) {
+    const pid = Number(it?.productId);
+    const qty = Number(it?.quantity);
+    if (!Number.isInteger(pid) || !Number.isInteger(qty) || qty < 1 || qty > 99) {
+      return error(res, 400, 'Hay un producto o cantidad no válida.');
+    }
+    cantidades.set(pid, (cantidades.get(pid) || 0) + qty);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const jor = await client.query('select id from jornadas where cerrada_en is null');
+    if (!jor.rowCount) {
+      await client.query('rollback');
+      return error(res, 409, 'Primero abre la jornada.');
+    }
+    const m = await client.query('select 1 from mesas where numero = $1 and activa = true', [n]);
+    if (!m.rowCount) {
+      await client.query('rollback');
+      return error(res, 409, 'Esa mesa no existe o está desactivada.');
+    }
+    const ids = [...cantidades.keys()];
+    const { rows: prods } = await client.query(
+      'select id, titulo, precio from productos where id = any($1::int[]) and disponible = true', [ids]);
+    if (prods.length !== ids.length) {
+      await client.query('rollback');
+      return error(res, 409, 'Algún producto ya no está disponible.');
+    }
+    let centavos = 0;
+    for (const p of prods) centavos += Math.round(Number(p.precio) * 100) * cantidades.get(p.id);
+    const total = centavos / 100;
+
+    const ped = await client.query(
+      `insert into pedidos (nombre_cliente, celular, tipo, numero_mesa, observaciones, total, estado, metodo_pago, jornada_id)
+       values ($1,'','mesa',$2,$3,$4,'RECIBIDO','EFECTIVO',$5) returning id`,
+      [`Mesa ${n}`, n, nota, total, jor.rows[0].id]);
+    await client.query(
+      `insert into detalle_pedido (pedido_id, producto_id, nombre_producto, cantidad, precio_unitario)
+       select $1, x.id, x.nombre, x.cant, x.precio
+         from unnest($2::int[], $3::text[], $4::int[], $5::numeric[]) as x(id, nombre, cant, precio)`,
+      [ped.rows[0].id, prods.map((p) => p.id), prods.map((p) => p.titulo),
+       prods.map((p) => cantidades.get(p.id)), prods.map((p) => p.precio)]);
+    await client.query('commit');
+    res.status(201).json(await obtenerPedido(ped.rows[0].id));
+    push.avisarRoles([ROLES.COCINA], {
+      titulo: 'Nuevo pedido en cocina', texto: `#${ped.rows[0].id} Mesa ${n}`, datos: { tipo: 'nuevo', pedidoId: ped.rows[0].id } });
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+// Facturar: el cliente pagó. Todos los pedidos de la mesa pasan a ENTREGADO y la mesa queda libre.
+router.post('/tables/:numero/bill', salon, asyncH(async (req, res) => {
+  const n = numeroMesa(req.params.numero);
+  if (!n) return error(res, 400, 'Mesa no válida.');
+  const metodo = String(req.body?.paymentMethod || '').toUpperCase();
+  if (!METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige un método de pago válido.');
+  const cfg = await negocio.leerTodo();
+  const cuenta = await pool.query(
+    `select coalesce(sum(total), 0) as sub from pedidos
+      where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[])`, [n, ACTIVOS]);
+  const t = negocio.totales(cuenta.rows[0].sub, cfg.impuestos);
+  // Propina voluntaria: la decide el cliente. Nunca más del 10 % del subtotal.
+  let propina = req.body?.tip === undefined ? 0 : Number(req.body.tip);
+  if (!Number.isFinite(propina) || propina < 0) return error(res, 400, 'La propina no es válida.');
+  if (propina > Math.round(t.subtotal * 10) / 100) return error(res, 400, 'La propina voluntaria no puede superar el 10 % de la cuenta.');
+  propina = Math.round(propina * 100) / 100;
+  const cliente = await pool.connect();
+  try {
+    await cliente.query('begin');
+    const r = await cliente.query(
+      `update pedidos set estado = 'ENTREGADO', metodo_pago = $3, actualizado_en = now(), servido_en = coalesce(servido_en, now())
+        where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[])
+        returning id, total`, [n, ACTIVOS, metodo]);
+    if (!r.rowCount) { await cliente.query('rollback'); return error(res, 409, 'Esta mesa no tiene pedidos por facturar.'); }
+    // El impuesto y la propina de toda la cuenta se guardan en el primer pedido de la mesa.
+    await cliente.query('update pedidos set propina = $2, inc = $3 where id = $1', [r.rows[0].id, propina, t.inc]);
+    await cliente.query(
+      "update llamados set estado = 'ATENDIDO', atendido_en = now() where numero_mesa = $1 and estado = 'PENDIENTE'", [n]);
+    await cliente.query('commit');
+    res.json({ billed: r.rowCount, subtotal: t.subtotal, inc: t.inc, tip: propina,
+      total: Math.round((t.total + propina) * 100) / 100, paymentMethod: metodo });
+  } catch (e) {
+    await cliente.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    cliente.release();
+  }
+}));
+
+// "Ya lo serví": el mesero llevó el pedido a la mesa. La cuenta sigue abierta hasta cobrar.
+router.post('/orders/:id/served', salon, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const r = await pool.query(
+    `update pedidos set servido_en = now(), actualizado_en = now()
+      where id = $1 and tipo = 'mesa' and estado = 'LISTO' and servido_en is null returning id, usuario_id`, [id]);
+  if (!r.rowCount) return error(res, 409, 'Este pedido no está listo para servir o ya se sirvió.');
+  res.json(await obtenerPedido(id));
+  push.avisarUsuario(r.rows[0].usuario_id, { titulo: 'Ya lo llevamos', texto: `Tu pedido #${id} va hacia tu mesa.`, datos: { tipo: 'estado', pedidoId: id, estado: 'LISTO' } });
+}));
+
+// ---------- Cajero y administrador ----------
+router.post('/orders/:id/cancel', cajeroAdmin, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const motivo = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (motivo.length > 200) return error(res, 400, 'El motivo es muy largo (máximo 200 caracteres).');
+
+  const r = await pool.query(
+    `update pedidos set estado = 'CANCELADO', motivo_cancelacion = $2, actualizado_en = now()
+      where id = $1 and estado = any($3::text[]) returning id`,
+    [id, motivo || null, EN_COCINA]);
+  if (!r.rowCount) {
+    const actual = await pool.query('select estado from pedidos where id = $1', [id]);
+    if (!actual.rowCount) return error(res, 404, 'Pedido no encontrado.');
+    const estado = actual.rows[0].estado;
+    return error(res, 409, estado === 'ENTREGADO' ? 'Un pedido entregado ya no se puede cancelar.'
+      : estado === 'EN_CAMINO' ? 'El domicilio ya salió; no se puede cancelar.'
+      : 'Este pedido ya estaba cancelado.');
+  }
+  res.json(await obtenerPedido(id));
+  await avisarCambio(id, 'CANCELADO');
+}));
+
+// Cambia la mesa de un pedido activo. La mesa nueva debe estar registrada y activa.
+router.patch('/orders/:id/table', cajeroAdmin, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const mesa = Number(req.body?.tableNumber);
+  if (!Number.isInteger(mesa) || mesa < 1 || mesa > 200) return error(res, 400, 'Escribe un número de mesa válido.');
+
+  const m = await pool.query('select 1 from mesas where numero = $1 and activa = true', [mesa]);
+  if (!m.rowCount) return error(res, 409, 'Esa mesa no está registrada o no está activa.');
+
+  const r = await pool.query(
+    `update pedidos set numero_mesa = $2, actualizado_en = now()
+      where id = $1 and tipo = 'mesa' and estado = any($3::text[]) returning id`,
+    [id, mesa, ACTIVOS]);
+  if (!r.rowCount) {
+    const p = await pool.query('select tipo, estado from pedidos where id = $1', [id]);
+    if (!p.rowCount) return error(res, 404, 'Pedido no encontrado.');
+    if (p.rows[0].tipo !== 'mesa') return error(res, 409, 'Este pedido no es para mesa.');
+    return error(res, 409, 'Solo se puede cambiar la mesa de un pedido activo.');
+  }
+  res.json(await obtenerPedido(id));
+}));
+
+// Corrige el método de pago (no se procesa ningún pago real, solo se registra).
+router.patch('/orders/:id/payment', cajeroAdmin, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const metodo = String(req.body?.paymentMethod || '').toUpperCase();
+  if (!METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige un método de pago válido.');
+
+  const r = await pool.query(
+    `update pedidos set metodo_pago = $2, actualizado_en = now()
+      where id = $1 and estado <> 'CANCELADO' returning id`,
+    [id, metodo]);
+  if (!r.rowCount) {
+    const p = await pool.query('select 1 from pedidos where id = $1', [id]);
+    return p.rowCount ? error(res, 409, 'Un pedido cancelado no se modifica.') : error(res, 404, 'Pedido no encontrado.');
+  }
+  res.json(await obtenerPedido(id));
+}));
+
+// Historial: pedidos entregados y cancelados.
+// Filtros: ?q=texto (nombre o celular)  ?status=ENTREGADO|CANCELADO  ?from=2026-11-01  ?to=2026-11-09  ?limit=100  ?offset=0
+router.get('/admin/orders/history', soloAdmin, asyncH(async (req, res) => {
+  const where = [];
+  const params = [];
+  const add = (valor) => { params.push(valor); return `$${params.length}`; };
+
+  if (req.query.status) {
+    const estado = String(req.query.status).toUpperCase();
+    if (!CERRADOS.includes(estado)) return error(res, 400, 'Usa ENTREGADO o CANCELADO.');
+    where.push(`p.estado = ${add(estado)}`);
+  } else {
+    where.push(`p.estado = any(${add(CERRADOS)}::text[])`);
+  }
+
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
+  if (q) {
+    const patron = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    const ref = add(patron);
+    where.push(`(p.nombre_cliente ilike ${ref} or p.celular like ${ref})`);
+  }
+
+  const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+  if (req.query.from) {
+    if (!esFecha(String(req.query.from))) return error(res, 400, 'La fecha "from" debe ser AAAA-MM-DD.');
+    where.push(`p.creado_en >= (${add(req.query.from)}::date)::timestamp at time zone ${add(TZ)}`);
+  }
+  if (req.query.to) {
+    if (!esFecha(String(req.query.to))) return error(res, 400, 'La fecha "to" debe ser AAAA-MM-DD.');
+    where.push(`p.creado_en < ((${add(req.query.to)}::date + 1))::timestamp at time zone ${add(TZ)}`);
+  }
+
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 300);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+
+  const { rows } = await pool.query(
+    `${SELECT_PEDIDOS} where ${where.join(' and ')} group by p.id
+      order by p.creado_en desc, p.id desc limit ${limit} offset ${offset}`,
+    params);
+  res.json(rows.map(aPedido));
+}));
+
+module.exports = router;

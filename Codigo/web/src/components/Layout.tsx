@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import type { Rol } from '../api/types';
+import { ROL } from '../lib/format';
+import { useCarrito } from '../state/carrito';
+import { useNegocio } from '../state/negocio';
+import { useSesion } from '../state/sesion';
+import { useTienda } from '../state/tienda';
+import { categoria } from '../lib/categoria';
+import Icono, { type NombreIcono } from './Icono';
+
+// Menú según el rol (las mismas pestañas que AppRoot.kt).
+const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIcono }[]> = {
+  anonimo: [
+    { a: '/menu', texto: 'Inicio', icono: 'casa' },
+    { a: '/productos', texto: 'Menú', icono: 'cubiertos' },
+  ],
+  cliente: [
+    { a: '/menu', texto: 'Inicio', icono: 'casa' },
+    { a: '/productos', texto: 'Menú', icono: 'cubiertos' },
+    { a: '/mis-pedidos', texto: 'Mis pedidos', icono: 'bolsa' },
+    { a: '/perfil', texto: 'Perfil', icono: 'usuario' },
+  ],
+  cocina: [{ a: '/cocina', texto: 'Cocina', icono: 'fuego' }],
+  mesero: [
+    { a: '/salon', texto: 'Mi salón', icono: 'mesa' },
+    { a: '/reservas', texto: 'Reservas', icono: 'calendario' },
+  ],
+  cajero: [
+    { a: '/pedidos', texto: 'Pedidos', icono: 'bolsa' },
+    { a: '/salon', texto: 'Salón', icono: 'mesa' },
+    { a: '/caja', texto: 'Caja', icono: 'billete' },
+    { a: '/reservas', texto: 'Reservas', icono: 'calendario' },
+  ],
+  admin: [
+    { a: '/admin', texto: 'Inicio', icono: 'casa' },
+    { a: '/pedidos', texto: 'Pedidos', icono: 'bolsa' },
+    { a: '/cocina', texto: 'Cocina', icono: 'fuego' },
+    { a: '/salon', texto: 'Salón', icono: 'mesa' },
+    { a: '/caja', texto: 'Caja', icono: 'billete' },
+    { a: '/admin/productos', texto: 'Productos', icono: 'hamburguesa' },
+    { a: '/admin/mesas', texto: 'Mesas', icono: 'mesa' },
+    { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
+    { a: '/admin/repartidores', texto: 'Repartidores', icono: 'moto' },
+    { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
+    { a: '/admin/negocio', texto: 'Negocio', icono: 'ajustes' },
+  ],
+};
+
+/** Nombre de la marca: el apóstrofo de “e'” va en coral. */
+function NombreMarca({ nombre }: { nombre: string }) {
+  const m = nombre.match(/^(.*?\be)'(.*)$/i);
+  if (!m) return <span className="marca-nombre">{nombre}</span>;
+  return <span className="marca-nombre">{m[1]}<em>'</em>{m[2]}</span>;
+}
+
+export default function Layout() {
+  const { sesion, rol, salir } = useSesion();
+  const { negocio } = useNegocio();
+  const { unidades } = useCarrito();
+  const ir = useNavigate();
+  const ubicacion = useLocation();
+  const { pathname } = ubicacion;
+  const { abrirCarrito, tienda } = useTienda();
+  const busqueda = new URLSearchParams(ubicacion.search);
+  const cats = pathname === '/productos' ? busqueda.getAll('cat') : [];
+  const catActiva = cats.length === 1 ? cats[0] : null;
+  const [q, setQ] = useState('');
+  const enlaces = MENU[rol ?? 'anonimo'];
+  // En la página de entrar solo va el nombre del restaurante: nada de menús que distraigan.
+  const enEntrar = pathname === '/entrar';
+  const esCliente = (!rol || rol === 'cliente') && !enEntrar;
+  // En el celular, si hay pocas secciones, van en una barra fija abajo (más fácil con el pulgar).
+  const abajoLista = esCliente ? [...enlaces, { a: '/carrito', texto: 'Carrito', icono: 'carrito' as NombreIcono }] : enlaces;
+  const abajo = !enEntrar && abajoLista.length >= 2 && abajoLista.length <= 5;
+
+  return (
+    <div className={`app ${abajo ? 'con-nav-abajo' : ''}`}>
+      <header className="barra">
+        <div className="barra-fila">
+          <NavLink to="/" className="marca">
+            <span className="marca-logo mantel" aria-hidden><Icono n="cubiertos" size={20} /></span>
+            <NombreMarca nombre={negocio?.name || "Chimba e' Parche"} />
+            {negocio && (
+              <span className={`punto ${negocio.open ? 'abierto' : 'cerrado'}`}>
+                {negocio.open ? 'Abierto' : 'Cerrado'}
+              </span>
+            )}
+          </NavLink>
+          {esCliente && (
+            <form className="buscador buscador-barra solo-pc" role="search" onSubmit={(e) => { e.preventDefault(); ir(q.trim() ? `/productos?q=${encodeURIComponent(q.trim())}` : '/productos'); }}>
+              <Icono n="buscar" size={18} />
+              <input type="search" placeholder="Busca hamburguesas, salchipapas, bebidas…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar en el menú" />
+            </form>
+          )}
+          {enEntrar ? (
+            <NavLink to="/menu" className="btn btn-borde"><Icono n="atras" size={18} /> Ver el menú</NavLink>
+          ) : <div className="barra-derecha">
+            {esCliente && (
+              <button className="btn btn-coral carrito-btn" aria-label={`Carrito, ${unidades} productos`} onClick={abrirCarrito}>
+                <Icono n="carrito" size={18} /> <span>Carrito</span>{unidades > 0 && <span key={unidades} className="burbuja">{unidades}</span>}
+              </button>
+            )}
+            {sesion ? (
+              <>
+                <span className="quien">
+                  {sesion.user?.name ?? ROL[sesion.role]}
+                  <small>{ROL[sesion.role]}</small>
+                </span>
+                <button className="btn-icono" onClick={() => { salir(); ir('/'); }} aria-label="Salir" title="Salir"><Icono n="salir" /></button>
+              </>
+            ) : (
+              <NavLink to="/entrar" className="btn btn-primario">Entrar</NavLink>
+            )}
+          </div>}
+        </div>
+        {esCliente ? (
+          <nav className="pestanas pestanas-tienda" aria-label="Secciones">
+            <div className="zona-secciones">
+              {enlaces.map((e) => (
+                <NavLink key={e.a} to={e.a} className={({ isActive }) => (isActive && !(e.a === '/productos' && catActiva) ? 'activa' : '')}>
+                  <Icono n={e.icono} size={16} /> {e.texto}
+                </NavLink>
+              ))}
+            </div>
+            {tienda && (
+              <div className="zona-categorias" aria-label="Categorías">
+                {tienda.categorias.map((c) => {
+                  const k = categoria(c.nombre);
+                  return (
+                    <Link key={c.nombre} to={`/productos?cat=${encodeURIComponent(c.nombre)}`} className={`cat-rapida tono-${k.tono} ${catActiva === c.nombre ? 'activa' : ''}`}>
+                      <span className="ico"><Icono n={k.icono} size={14} /></span>{c.nombre}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+            {negocio?.hours && <span className="zona-horario"><Icono n="reloj" size={15} /> {negocio.hours}</span>}
+          </nav>
+        ) : !enEntrar && enlaces.length > 1 && (
+          <nav className="pestanas" aria-label="Secciones">
+            {enlaces.map((e) => (
+              <NavLink key={e.a} to={e.a} end={e.a === '/admin'} className={({ isActive }) => (isActive ? 'activa' : '')}>
+                <Icono n={e.icono} size={16} /> {e.texto}
+              </NavLink>
+            ))}
+          </nav>
+        )}
+      </header>
+      <main className="contenido">
+        <div key={pathname} className="entra"><Outlet /></div>
+      </main>
+      {abajo && (
+        <nav className="nav-abajo" aria-label="Secciones">
+          {abajoLista.map((e) => e.a === '/carrito' ? (
+            <button key="carrito" onClick={abrirCarrito}>
+              <span className="nav-ico"><Icono n="carrito" size={20} /></span>Carrito
+              {unidades > 0 && <span key={unidades} className="burbuja">{unidades}</span>}
+            </button>
+            ) : (
+            <NavLink key={e.a} to={e.a} className={({ isActive }) => (isActive ? 'activa' : '')}>
+              <span className="nav-ico"><Icono n={e.icono} size={20} /></span>
+              {e.texto}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}
