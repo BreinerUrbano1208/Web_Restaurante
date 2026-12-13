@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { publico, salon } from '../../api/endpoints';
-import type { MetodoPago } from '../../api/types';
+import type { MetodoPago, Personalizacion, Producto } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
+import ElegirOpciones from '../../components/ElegirOpciones';
+import Frases from '../../components/Frases';
 import PedidoCard from '../../components/PedidoCard';
 import { Aviso, Contador, Hoja, Miniatura, Opcion, Vacio } from '../../components/ui';
 import { categoria, ordenCategorias } from '../../lib/categoria';
 import { dinero, hora, METODOS, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
+import { claveDe, esPersonalizable, exigeEleccion, extraDe } from '../../lib/personalizar';
 import { useNegocio } from '../../state/negocio';
+
+interface LineaMesa { p: Producto; n: number; extra: Personalizacion | null }
 
 const ICONO_PAGO: Record<MetodoPago, NombreIcono> = { EFECTIVO: 'billete', TARJETA: 'tarjeta', NEQUI: 'celular', DAVIPLATA: 'celular', BREB: 'celular' };
 
@@ -74,7 +79,8 @@ export default function MesaCuenta() {
 
 function Agregar({ mesa, cerrar, listo }: { mesa: number; cerrar: () => void; listo: () => void }) {
   const { datos: productos } = useDatos(publico.productos);
-  const [cant, setCant] = useState<Record<number, number>>({});
+  const [lineas, setLineas] = useState<LineaMesa[]>([]);
+  const [eligiendo, setEligiendo] = useState<Producto | null>(null);
   const [nota, setNota] = useState('');
   const [buscar, setBuscar] = useState('');
   const [cat, setCat] = useState('Todo');
@@ -85,9 +91,20 @@ function Agregar({ mesa, cerrar, listo }: { mesa: number; cerrar: () => void; li
   const visibles = useMemo(() => (productos ?? []).filter((p) =>
     (cat === 'Todo' || p.category === cat) && p.title.toLowerCase().includes(buscar.toLowerCase()))
     .sort((a, b) => ordenCategorias(a.category, b.category)), [productos, buscar, cat]);
-  const items = Object.entries(cant).filter(([, q]) => q > 0).map(([id, q]) => ({ productId: Number(id), quantity: q }));
-  const unidades = items.reduce((s, i) => s + i.quantity, 0);
-  const total = items.reduce((s, it) => s + (productos?.find((p) => p.id === it.productId)?.price ?? 0) * it.quantity, 0);
+  const clave = (l: { p: Producto; extra: Personalizacion | null }) => claveDe(l.p.id, l.extra);
+  const sumar = (p: Producto, n: number, extra: Personalizacion | null = null) => setLineas((ls) => {
+    const k = claveDe(p.id, extra);
+    const i = ls.findIndex((l) => clave(l) === k);
+    if (i < 0) return n > 0 ? [...ls, { p, n, extra }] : ls;
+    const m = Math.min(99, ls[i].n + n);
+    return m <= 0 ? ls.filter((_, j) => j !== i) : ls.map((l, j) => (j === i ? { ...l, n: m } : l));
+  });
+  const fijar = (k: string, n: number) => setLineas((ls) => (n <= 0 ? ls.filter((l) => clave(l) !== k) : ls.map((l) => (clave(l) === k ? { ...l, n } : l))));
+  const deProducto = (id: number) => lineas.filter((l) => l.p.id === id).reduce((s, l) => s + l.n, 0);
+  const simple = (p: Producto) => !exigeEleccion(p) && lineas.every((l) => l.p.id !== p.id || !l.extra);
+  const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })) } : {}) }));
+  const unidades = lineas.reduce((s, l) => s + l.n, 0);
+  const total = lineas.reduce((s, l) => s + (l.p.price + extraDe(l.extra)) * l.n, 0);
 
   return (
     <Hoja titulo={`Pedido para la mesa ${mesa}`} icono="mesa" ancha cerrar={cerrar}
@@ -109,9 +126,27 @@ function Agregar({ mesa, cerrar, listo }: { mesa: number; cerrar: () => void; li
               <div key={p.id} className="fila-producto">
                 <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
                 <div className="info"><strong>{p.title}</strong><span className="muted chico">{dinero(p.price)}</span></div>
-                {cant[p.id]
-                  ? <Contador valor={cant[p.id]} cambiar={(v) => setCant((c) => ({ ...c, [p.id]: v }))} />
-                  : <button className="agregar" onClick={() => setCant((c) => ({ ...c, [p.id]: 1 }))} aria-label={`Agregar ${p.title}`}><Icono n="mas" /></button>}
+                {esPersonalizable(p) && (
+                  <button className="btn-icono" onClick={() => setEligiendo(p)} aria-label={`Personalizar ${p.title}`} title="Sabor, adiciones o quitar ingredientes">
+                    <Icono n="editar" size={17} />
+                  </button>
+                )}
+                {deProducto(p.id) > 0 && simple(p)
+                  ? <Contador valor={deProducto(p.id)} cambiar={(v) => fijar(String(p.id), v)} />
+                  : <button className="agregar" onClick={() => (exigeEleccion(p) ? setEligiendo(p) : sumar(p, 1))} aria-label={`Agregar ${p.title}`}>
+                    {deProducto(p.id) > 0 ? <b>{deProducto(p.id)}</b> : <Icono n="mas" />}
+                  </button>}
+              </div>
+            ))}
+          </div>
+        )}
+        {lineas.length > 0 && (
+          <div className="lleva-mesa">
+            <span className="campo-label">Lo que lleva</span>
+            {lineas.map((l) => (
+              <div key={clave(l)} className="lleva-linea">
+                <div className="info"><strong>{l.p.title}</strong><Frases c={l.extra} /></div>
+                <Contador valor={l.n} cambiar={(v) => fijar(clave(l), v)} />
               </div>
             ))}
           </div>
@@ -119,6 +154,7 @@ function Agregar({ mesa, cerrar, listo }: { mesa: number; cerrar: () => void; li
         <label className="campo"><span className="campo-label">Indicaciones para la cocina</span><input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Sin cebolla…" /></label>
         {error && <Aviso>{error}</Aviso>}
       </div>
+      {eligiendo && <ElegirOpciones p={eligiendo} cerrar={() => setEligiendo(null)} listo={(extra) => { sumar(eligiendo, 1, extra); setEligiendo(null); }} />}
     </Hoja>
   );
 }

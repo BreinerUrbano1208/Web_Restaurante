@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { publico } from '../api/endpoints';
-import type { Producto } from '../api/types';
+import type { Personalizacion, Producto } from '../api/types';
 import { Agregado, CarritoLateral, DetalleProducto } from '../components/Tienda';
 import { useDatos } from '../lib/hooks';
+import { exigeEleccion } from '../lib/personalizar';
 import { armarTienda, type Tienda } from '../lib/tienda';
 import { useCarrito } from './carrito';
 
@@ -12,8 +13,8 @@ interface Ctx {
   recargar: () => void;
   /** Abre la ventana con el detalle del producto. */
   ver: (p: Producto) => void;
-  /** Agrega al pedido y muestra la ventana de "¡Agregado!". */
-  agregar: (p: Producto, n?: number) => void;
+  /** Agrega al pedido y muestra la ventana de "¡Agregado!". Si hay que elegir algo (ej. el sabor), abre el detalle. */
+  agregar: (p: Producto, n?: number, extra?: Personalizacion | null) => void;
   abrirCarrito: () => void;
 }
 
@@ -25,13 +26,14 @@ export function TiendaProvider({ children }: { children: ReactNode }) {
   const carrito = useCarrito();
   const tienda = useMemo(() => (datos ? armarTienda(datos) : null), [datos]);
   const [viendo, setViendo] = useState<Producto | null>(null);
-  const [agregado, setAgregado] = useState<{ p: Producto; n: number } | null>(null);
+  const [agregado, setAgregado] = useState<{ p: Producto; n: number; extra?: Personalizacion | null } | null>(null);
   const [cajon, setCajon] = useState(false);
 
-  const agregar = useCallback((p: Producto, n = 1) => {
-    carrito.poner(p, carrito.cantidadDe(p.id) + n);
+  const agregar = useCallback((p: Producto, n = 1, extra?: Personalizacion | null) => {
+    if (extra === undefined && exigeEleccion(p)) { setViendo(p); return; }
+    carrito.agregarLinea(p, n, extra);
     setViendo(null);
-    setAgregado({ p, n });
+    setAgregado({ p, n, extra });
   }, [carrito]);
 
   const valor = useMemo<Ctx>(() => ({
@@ -43,7 +45,7 @@ export function TiendaProvider({ children }: { children: ReactNode }) {
     <TiendaCtx.Provider value={valor}>
       {children}
       {viendo && <DetalleProducto key={viendo.id} p={viendo} cerrar={() => setViendo(null)} />}
-      {agregado && <Agregado p={agregado.p} n={agregado.n} cerrar={() => setAgregado(null)} />}
+      {agregado && <Agregado p={agregado.p} n={agregado.n} extra={agregado.extra} cerrar={() => setAgregado(null)} />}
       {cajon && <CarritoLateral cerrar={() => setCajon(false)} />}
     </TiendaCtx.Provider>
   );

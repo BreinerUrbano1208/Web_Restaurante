@@ -5,20 +5,8 @@ import { cuentas } from '../api/endpoints';
 import type { Sesion } from '../api/types';
 import Icono from '../components/Icono';
 import Mascota from '../components/Mascota';
-import { Aviso, Campo } from '../components/ui';
+import { Aviso, Campo, Clave, ClavesNuevas, clavesListas } from '../components/ui';
 
-function Clave({ valor, cambiar, nueva }: { valor: string; cambiar: (v: string) => void; nueva: boolean }) {
-  const [ver, setVer] = useState(false);
-  return (
-    <div className="clave">
-      <input type={ver ? 'text' : 'password'} value={valor} onChange={(e) => cambiar(e.target.value)} required minLength={nueva ? 8 : 1}
-        autoComplete={nueva ? 'new-password' : 'current-password'} />
-      <button type="button" className="btn-icono" onClick={() => setVer(!ver)} aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'}>
-        <Icono n={ver ? 'ojo_no' : 'ojo'} size={18} />
-      </button>
-    </div>
-  );
-}
 import { useNegocio } from '../state/negocio';
 import { inicioDe, useSesion } from '../state/sesion';
 
@@ -35,6 +23,8 @@ export default function Entrar() {
   const [paso, setPaso] = useState<Paso>('entrar');
   const [email, setEmail] = useState('');
   const [clave, setClave] = useState('');
+  const [repetir, setRepetir] = useState('');
+  const nuevaClave = paso === 'registro' || paso === 'restablecer';
   const [nombre, setNombre] = useState('');
   const [celular, setCelular] = useState('');
   const [acepta, setAcepta] = useState(false);
@@ -50,7 +40,9 @@ export default function Entrar() {
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null); setInfo(null); setOcupado(true);
+    setError(null); setInfo(null);
+    if (nuevaClave && clave !== repetir) { setError('Las contraseñas no coinciden.'); return; }
+    setOcupado(true);
     try {
       if (paso === 'entrar') {
         listo(await cuentas.login(email, clave));
@@ -137,10 +129,10 @@ export default function Entrar() {
               <input value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))} required inputMode="numeric" autoComplete="one-time-code" />
             </Campo>
           )}
-          {(paso === 'entrar' || paso === 'registro' || paso === 'restablecer') && (
-            <Campo label={paso === 'restablecer' ? 'Nueva contraseña' : 'Contraseña'} ayuda={paso !== 'entrar' ? 'Mínimo 8 caracteres.' : undefined}>
-              <Clave valor={clave} cambiar={setClave} nueva={paso !== 'entrar'} />
-            </Campo>
+          {paso === 'entrar' && <Campo label="Contraseña"><Clave valor={clave} cambiar={setClave} nueva={false} /></Campo>}
+          {nuevaClave && (
+            <ClavesNuevas clave={clave} repetir={repetir} cambiar={setClave} cambiarRepetir={setRepetir}
+              etiqueta={paso === 'restablecer' ? 'Nueva contraseña' : 'Contraseña'} />
           )}
           {paso === 'registro' && (
             <label className="check">
@@ -148,7 +140,7 @@ export default function Entrar() {
               <span>Autorizo el tratamiento de mis datos personales (Ley 1581 de 2012) para gestionar mis pedidos.</span>
             </label>
           )}
-          <button className="btn btn-primario btn-ancho" disabled={ocupado || (paso === 'registro' && !acepta)}>
+          <button className="btn btn-primario btn-ancho" disabled={ocupado || (paso === 'registro' && !acepta) || (nuevaClave && !clavesListas(clave, repetir))}>
             {ocupado ? 'Un momento…' : {
               entrar: 'Entrar', registro: 'Crear cuenta', verificar: 'Verificar',
               olvide: 'Enviar código', restablecer: 'Cambiar contraseña',

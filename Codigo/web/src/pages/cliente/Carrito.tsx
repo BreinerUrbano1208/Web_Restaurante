@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { mensajeDe } from '../../api/client';
 import { pedidos, publico } from '../../api/endpoints';
@@ -9,7 +9,8 @@ import { CreandoPedido } from '../../components/Tienda';
 import { Aviso, Campo, Contador, Miniatura, Opcion, Vacio } from '../../components/ui';
 import { dinero, METODOS, PAGO, TIPO } from '../../lib/format';
 import { useDatos } from '../../lib/hooks';
-import { useCarrito } from '../../state/carrito';
+import Frases from '../../components/Frases';
+import { claveLinea, precioLinea, useCarrito } from '../../state/carrito';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
 
@@ -20,6 +21,8 @@ const ENTREGA: { t: TipoPedido; icono: NombreIcono; titulo: string; desc: string
 ];
 const ICONO_PAGO: Record<MetodoPago, NombreIcono> = { EFECTIVO: 'billete', TARJETA: 'tarjeta', NEQUI: 'celular', DAVIPLATA: 'celular', BREB: 'celular' };
 const PASOS = ['Tu pedido', 'Entrega', 'Pago'];
+// El mapa solo se descarga si el cliente lo abre.
+const MapaUbicacion = lazy(() => import('../../components/MapaUbicacion'));
 
 export default function Carrito() {
   const carrito = useCarrito();
@@ -37,6 +40,8 @@ export default function Carrito() {
   const [celular, setCelular] = useState(u?.phone ?? '');
   const [direccion, setDireccion] = useState(u?.address ?? '');
   const [barrio, setBarrio] = useState(u?.neighborhood ?? '');
+  const [ubicacion, setUbicacion] = useState<{ lat: number; lng: number } | null>(null);
+  const [verMapa, setVerMapa] = useState(false);
   const [pago, setPago] = useState<MetodoPago>('EFECTIVO');
   const [nota, setNota] = useState('');
   const [creando, setCreando] = useState<{ listo: boolean; numero?: number } | null>(null);
@@ -76,8 +81,11 @@ export default function Carrito() {
       const r = await pedidos.crear({
         customerName: nombre.trim(), phone: celular.trim(), type: tipo, paymentMethod: pago, note: nota.trim(),
         ...(tipo === 'mesa' ? { tableNumber: mesa! } : {}),
-        ...(tipo === 'domicilio' ? { address: direccion.trim(), neighborhood: barrio.trim() } : {}),
-        items: carrito.lineas.map((l) => ({ productId: l.producto.id, quantity: l.cantidad })),
+        ...(tipo === 'domicilio' ? { address: direccion.trim(), neighborhood: barrio.trim(), location: ubicacion } : {}),
+        items: carrito.lineas.map((l) => ({
+          productId: l.producto.id, quantity: l.cantidad,
+          ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })) } : {}),
+        })),
       });
       await esperar(Math.max(0, 2300 - (Date.now() - inicio)));
       setCreando({ listo: true, numero: r.id });
@@ -132,14 +140,18 @@ export default function Carrito() {
             <>
               <h2>Revisa tu pedido</h2>
               <p className="muted">Cambia cantidades o agrega una indicación para la cocina.</p>
-              {carrito.lineas.map(({ producto: p, cantidad }) => (
-                <div key={p.id} className="linea-carrito">
-                  <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
-                  <div className="info"><strong>{p.title}</strong><span className="muted">{dinero(p.price)} c/u</span></div>
-                  <Contador valor={cantidad} cambiar={(v) => { carrito.poner(p, v); if (!v) avisar(`Quitamos ${p.title}`, 'info'); }} />
-                  <strong style={{ minWidth: 84, textAlign: 'right' }}>{dinero(p.price * cantidad)}</strong>
-                </div>
-              ))}
+              {carrito.lineas.map((l) => {
+                const { producto: p, cantidad } = l;
+                const clave = claveLinea(l);
+                return (
+                  <div key={clave} className="linea-carrito">
+                    <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
+                    <div className="info"><strong>{p.title}</strong><span className="muted">{dinero(precioLinea(l))} c/u</span><Frases c={l.extra} /></div>
+                    <Contador valor={cantidad} cambiar={(v) => { carrito.cambiarLinea(clave, v); if (!v) avisar(`Quitamos ${p.title}`, 'info'); }} />
+                    <strong style={{ minWidth: 84, textAlign: 'right' }}>{dinero(precioLinea(l) * cantidad)}</strong>
+                  </div>
+                );
+              })}
               <Campo label="¿Alguna indicación? (opcional)">
                 <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Sin cebolla, salsas aparte, bien tostado…" />
               </Campo>
@@ -147,7 +159,7 @@ export default function Carrito() {
                 <button className="btn btn-texto" onClick={vaciar}><Icono n="basura" size={17} /> Vaciar</button>
                 <Link to="/productos" className="btn btn-borde">Agregar más</Link>
                 <button className="btn btn-primario btn-grande" onClick={siguiente}>
-                  {sesion ? 'Continuar' : 'Entra para continuar'} <Icono n="flecha" size={18} />
+                  {sesion ? 'Ordenar' : 'Entra para ordenar'} <Icono n="flecha" size={18} />
                 </button>
               </div>
             </>
@@ -165,6 +177,16 @@ export default function Carrito() {
 
               <div className="form">
                 {tipo === 'mesa' && (
+                  <>
+                  <div className="ayuda-mesa" role="note">
+                    <span className="ayuda-mesa-dibujo" aria-hidden>
+                      <svg viewBox="0 0 64 48" width="64" height="48"><rect x="4" y="22" width="56" height="8" rx="4" fill="currentColor" opacity=".35" /><rect x="12" y="30" width="5" height="16" rx="2" fill="currentColor" opacity=".35" /><rect x="47" y="30" width="5" height="16" rx="2" fill="currentColor" opacity=".35" /><rect x="22" y="4" width="20" height="18" rx="4" fill="currentColor" /><text x="32" y="17" textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--superficie)">7</text></svg>
+                    </span>
+                    <div>
+                      <strong>¿Cuál es mi mesa?</strong>
+                      <p>El número está en el <b>letrero o sticker sobre tu mesa</b>. Si no lo ves, pregúntale a un mesero: con gusto te ayuda.</p>
+                    </div>
+                  </div>
                   <Campo label="Toca tu mesa">
                     {mesas.cargando && !mesas.datos ? <span className="muted">Buscando mesas…</span> : (
                       <div className="mesas">
@@ -181,6 +203,7 @@ export default function Carrito() {
                       </div>
                     )}
                   </Campo>
+                  </>
                 )}
                 <div className="fila">
                   <Campo label="Tu nombre"><input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="given-name" /></Campo>
@@ -191,6 +214,32 @@ export default function Carrito() {
                     <Campo label="Dirección"><input value={direccion} onChange={(e) => setDireccion(e.target.value)} maxLength={120} placeholder="Cra 10 # 20-30, apto 401" autoComplete="street-address" /></Campo>
                     <Campo label="Barrio o conjunto"><input value={barrio} onChange={(e) => setBarrio(e.target.value)} maxLength={80} /></Campo>
                   </div>
+                )}
+                {tipo === 'domicilio' && (
+                  <div className={`ubicacion-mapa ${ubicacion ? 'marcada' : ''}`}>
+                    <span className="um-ico"><Icono n="pin" size={20} /></span>
+                    <div className="um-texto">
+                      <strong>{ubicacion ? 'Ubicación marcada en el mapa' : 'Marca tu casa en el mapa'}</strong>
+                      <span className="muted chico">{ubicacion ? 'El repartidor la verá en su celular.' : 'Opcional, pero así el repartidor llega más rápido.'}</span>
+                    </div>
+                    <div className="um-acciones">
+                      {ubicacion && <button type="button" className="btn btn-texto btn-chico" onClick={() => setUbicacion(null)}>Quitar</button>}
+                      <button type="button" className="btn btn-borde btn-chico" onClick={() => setVerMapa(true)}>
+                        <Icono n="pin" size={15} /> {ubicacion ? 'Cambiar' : 'Abrir mapa'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {verMapa && (
+                  <Suspense fallback={<div className="hoja-fondo"><div className="spinner" style={{ margin: 'auto' }} /></div>}>
+                    <MapaUbicacion inicial={ubicacion} ciudad={negocio?.city} cerrar={() => setVerMapa(false)}
+                      listo={(p, lugar) => {
+                        setUbicacion(p); setVerMapa(false);
+                        if (lugar?.direccion && direccion.trim().length < 5) setDireccion(lugar.direccion);
+                        if (lugar?.barrio && barrio.trim().length < 2) setBarrio(lugar.barrio);
+                        avisar('Ubicación guardada');
+                      }} />
+                  </Suspense>
                 )}
               </div>
               {error && <div style={{ marginTop: 16 }}><Aviso>{error}</Aviso></div>}
@@ -214,7 +263,7 @@ export default function Carrito() {
               <div className="paso-acciones">
                 <button className="btn btn-borde" onClick={() => irA(1)}><Icono n="atras" size={18} /> Atrás</button>
                 <button className="btn btn-primario btn-grande" disabled={ocupado || esPersonal} onClick={enviar}>
-                  {ocupado ? <><span className="spinner" style={{ borderTopColor: 'currentColor' }} /> Enviando…</> : <>Confirmar pedido · {dinero(carrito.total)}</>}
+                  {ocupado ? <><span className="spinner" style={{ borderTopColor: 'currentColor' }} /> Enviando…</> : <>Ordenar ahora · {dinero(carrito.total)}</>}
                 </button>
               </div>
             </>
@@ -224,16 +273,16 @@ export default function Carrito() {
         <aside className="resumen-pedido" aria-label="Resumen">
           <div className="mi-pedido-cabeza"><h2>Resumen</h2><span className="muted chico">{carrito.unidades} {carrito.unidades === 1 ? 'producto' : 'productos'}</span></div>
           <div className="mantel">
-            {carrito.lineas.map(({ producto: p, cantidad }) => (
-              <div key={p.id} className="plato-en-mesa">
-                <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
-                <div>{p.title}<small>{cantidad} × {dinero(p.price)}</small></div>
-                <b>{dinero(p.price * cantidad)}</b>
+            {carrito.lineas.map((l) => (
+              <div key={claveLinea(l)} className="plato-en-mesa">
+                <Miniatura src={l.producto.imageUrl} cat={l.producto.category} nombre={l.producto.title} desc={l.producto.description} />
+                <div>{l.producto.title}<small>{l.cantidad} × {dinero(precioLinea(l))}</small><Frases c={l.extra} /></div>
+                <b>{dinero(precioLinea(l) * l.cantidad)}</b>
               </div>
             ))}
           </div>
           <div className="resumen-filas">
-            {paso >= 1 && <div className="resumen-dato"><Icono n={entrega.icono} size={18} />{tipo === 'mesa' && mesa ? `Mesa ${mesa}` : TIPO[tipo]}{tipo === 'domicilio' && direccion ? ` · ${direccion}` : ''}</div>}
+            {paso >= 1 && <div className="resumen-dato"><Icono n={entrega.icono} size={18} />{tipo === 'mesa' && mesa ? `Mesa ${mesa}` : TIPO[tipo]}{tipo === 'domicilio' && direccion ? ` · ${direccion}` : ''}{tipo === 'domicilio' && ubicacion ? ' · en el mapa' : ''}</div>}
             {paso >= 2 && <div className="resumen-dato"><Icono n={ICONO_PAGO[pago]} size={18} />Pago en {PAGO[pago]}</div>}
             {nota && <div className="resumen-dato"><Icono n="nota" size={18} />{nota}</div>}
             <div className="linea" style={{ marginTop: 6 }}><span className="muted">Total</span><span className="total">{dinero(carrito.total)}</span></div>

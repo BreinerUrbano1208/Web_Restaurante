@@ -1,15 +1,20 @@
 import { useNavigate } from 'react-router-dom';
-import { pedidos, salon } from '../../api/endpoints';
+import { admin, pedidos, salon } from '../../api/endpoints';
 import { avisar } from '../../components/Avisos';
 import Icono from '../../components/Icono';
 import { Aviso, EstadoBadge, Vacio } from '../../components/ui';
 import { dinero, hace } from '../../lib/format';
 import { useAccion, useAvisoNuevos, useDatos } from '../../lib/hooks';
+import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
 
 // "Mi salón" (StaffSalon.kt): lo urgente arriba (llamados y platos listos) y el mapa de mesas abajo.
 export default function Salon() {
-  const { rol } = useSesion();
+  const { rol, sesion } = useSesion();
+  const { negocio } = useNegocio();
+  const miId = sesion?.user?.id ?? null;
+  // Todas las mesas del local (no solo las asignadas), con su mesero.
+  const todas = useDatos(admin.mesas, 6000);
   const ir = useNavigate();
   const { datos, error, cargando, recargar } = useDatos(salon.panel, 6000);
   const { ocupado, ejecutar } = useAccion();
@@ -20,9 +25,24 @@ export default function Salon() {
     return <div className="pila">{[0, 1].map((i) => <div key={i} className="esqueleto" style={{ height: 160 }} />)}</div>;
   }
 
+  if (negocio && !negocio.open) {
+    return (
+      <>
+        <div className="encabezado"><div><h1>{rol === 'mesero' ? 'Mi salón' : 'Salón'}</h1></div></div>
+        <div className="jornada-cerrada" role="status">
+          <span className="ico"><Icono n="llave" size={30} /></span>
+          <h2>La jornada aún está cerrada</h2>
+          <p className="muted">Cuando el cajero o el administrador abra la jornada, aquí verás todas las mesas del local: las libres, las ocupadas y las que te llaman.</p>
+          <span className="punto cerrado">Esperando apertura</span>
+        </div>
+      </>
+    );
+  }
+
   const llaman = new Set(datos.calls.map((c) => c.table));
   const sirven = new Set(datos.toServe.map((s) => s.table));
-  const ocupadas = datos.tables.filter((t) => t.occupied).length;
+  const listaMesas = todas.datos ?? datos.tables;
+  const ocupadas = listaMesas.filter((t) => t.occupied).length;
   const nada = !datos.calls.length && !datos.toServe.length;
 
   return (
@@ -35,7 +55,7 @@ export default function Salon() {
       </div>
 
       <div className="stats">
-        <div className="stat"><span>Mesas ocupadas</span><strong>{ocupadas} / {datos.tables.length}</strong></div>
+        <div className="stat"><span>Mesas ocupadas</span><strong>{ocupadas} / {listaMesas.length}</strong></div>
         <div className="stat"><span>Llamando</span><strong>{datos.calls.length}</strong></div>
         <div className="stat"><span>Platos por servir</span><strong>{datos.toServe.length}</strong></div>
         <div className="stat"><span>Recoger y domicilio</span><strong>{datos.pickupAndDelivery}</strong></div>
@@ -107,22 +127,36 @@ export default function Salon() {
           <span><i style={{ background: 'var(--ok)' }} />Plato listo</span>
         </div>
       </div>
-      {datos.tables.length === 0 ? <Vacio icono="mesa">No tienes mesas asignadas.</Vacio> : (
-        <div className="mapa-mesas">
-          {datos.tables.map((t) => (
-            <button key={t.number} className={`mesa-tarjeta ${t.occupied ? 'ocupada' : ''} ${llaman.has(t.number) ? 'llama' : ''}`} onClick={() => ir(`/mesa/${t.number}`)}
-              aria-label={`Mesa ${t.number}, ${t.occupied ? 'ocupada' : 'libre'}`}>
-              <span className="marcas">
-                {llaman.has(t.number) && <span className="marca-llama" title="Está llamando"><Icono n="campana" size={14} /></span>}
-                {sirven.has(t.number) && <span className="marca-sirve" title="Plato listo"><Icono n="check" size={14} /></span>}
-              </span>
-              <strong>{t.number}</strong>
-              <span className="muted chico">{t.zone ?? `${t.capacity} personas`}</span>
-              <span className="estado-mesa">{t.occupied ? 'Ocupada' : 'Libre'}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {(() => {
+        const lista = todas.datos ?? [];
+        if (!todas.datos && todas.cargando) return <div className="esqueleto" style={{ height: 160 }} />;
+        if (!lista.length) return <Vacio icono="mesa">Todavía no hay mesas creadas. El administrador las crea en Admin → Mesas.</Vacio>;
+        const libres = lista.filter((t) => !t.occupied).length;
+        return (
+          <>
+            <p className="muted chico" style={{ margin: '-6px 0 12px' }}>{libres} libres · {lista.length - libres} ocupadas · {lista.length} en total</p>
+            <div className="mapa-mesas">
+              {lista.map((t) => {
+                const mia = miId != null && t.waiterId === miId;
+                return (
+                  <button key={t.number} className={`mesa-tarjeta ${t.occupied ? 'ocupada' : ''} ${llaman.has(t.number) ? 'llama' : ''} ${mia ? 'mia' : ''}`} onClick={() => ir(`/mesa/${t.number}`)}
+                    aria-label={`Mesa ${t.number}, ${t.occupied ? 'ocupada' : 'libre'}${mia ? ', asignada a ti' : ''}`}>
+                    <span className="marcas">
+                      {llaman.has(t.number) && <span className="marca-llama" title="Está llamando"><Icono n="campana" size={14} /></span>}
+                      {sirven.has(t.number) && <span className="marca-sirve" title="Plato listo"><Icono n="check" size={14} /></span>}
+                    </span>
+                    {mia && <span className="marca-mia">Tuya</span>}
+                    <strong>{t.number}</strong>
+                    <span className="muted chico">{t.zone ?? `${t.capacity} personas`}</span>
+                    <span className="estado-mesa">{t.occupied ? 'Ocupada' : 'Libre'}</span>
+                    {t.waiterName && !mia && <span className="muted chico mesero-mesa">{t.waiterName}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        );
+      })()}
     </>
   );
 }

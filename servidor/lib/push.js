@@ -2,6 +2,7 @@
 // Las credenciales van en la variable FIREBASE_SERVICE_ACCOUNT (el JSON de la cuenta de servicio,
 // en texto o en base64). Si no está configurada, las notificaciones se omiten y el servidor sigue igual.
 const pool = require('./db');
+const web = require('./webpush');
 
 let messaging = null;
 let intentado = false;
@@ -75,6 +76,8 @@ async function probar(uid, canal) {
 
 // Todas las funciones son "dispara y olvida": nunca rompen la respuesta del pedido.
 function avisarRoles(roles, contenido) {
+  web.avisarRoles(roles, contenido);
+  if (!iniciar()) return;
   (async () => {
     const { rows } = await pool.query('select token from dispositivos where rol = any($1::text[])', [roles]);
     console.log(`push a ${roles.join('/')}: ${rows.length} dispositivos`);
@@ -84,6 +87,8 @@ function avisarRoles(roles, contenido) {
 
 function avisarUsuario(uid, contenido) {
   if (!uid) return;
+  web.avisarUsuario(uid, contenido);
+  if (!iniciar()) return;
   (async () => {
     const { rows } = await pool.query('select token from dispositivos where usuario_id = $1', [uid]);
     console.log(`push a cliente ${uid}: ${rows.length} dispositivos`);

@@ -4,7 +4,7 @@ import { cuentas } from '../../api/endpoints';
 import type { Producto } from '../../api/types';
 import Comida, { elegirComida } from '../../components/Comida';
 import Icono, { type NombreIcono } from '../../components/Icono';
-import { Vitrina } from '../../components/Tienda';
+import { BuscadorSugerencias, Vitrina } from '../../components/Tienda';
 import { Aviso } from '../../components/ui';
 import { categoria } from '../../lib/categoria';
 import { dinero } from '../../lib/format';
@@ -78,7 +78,6 @@ export default function Inicio() {
   const { negocio } = useNegocio();
   const { rol, sesion } = useSesion();
   const ir = useNavigate();
-  const [q, setQ] = useState('');
   const historial = useDatos(() => (rol === 'cliente' ? cuentas.misPedidos() : Promise.resolve([])), 0, [rol]);
 
   const banners = useMemo(() => (tienda ? armarBanners(tienda, ir, ver) : []), [tienda, ir, ver]);
@@ -96,10 +95,7 @@ export default function Inicio() {
       {negocio && !negocio.open && <Aviso tipo="info"><Icono n="reloj" size={18} /> Estamos cerrados ahora. Puedes mirar el menú; recibimos pedidos cuando abramos{negocio.hours ? ` (${negocio.hours})` : ''}.</Aviso>}
       {error && <Aviso>{error} <button className="btn btn-texto btn-chico" onClick={recargar}>Reintentar</button></Aviso>}
 
-      <form className="buscador buscador-grande solo-movil" onSubmit={(e) => { e.preventDefault(); catalogo(q ? `?q=${encodeURIComponent(q)}` : ''); }}>
-        <Icono n="buscar" size={20} />
-        <input type="search" placeholder="¿Qué se te antoja hoy?" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar en el menú" />
-      </form>
+      <BuscadorSugerencias grande className="solo-movil" placeholder="¿Qué se te antoja hoy?" />
 
       {!tienda ? (
         <>

@@ -28,6 +28,7 @@ const aProducto = (r) => ({
   price: Number(r.precio),
   imageUrl: r.imagen_url,
   available: r.disponible,
+  options: r.opciones || null,
 });
 
 // Limitador simple en memoria: máximo `max` eventos por `ventanaMs` para cada IP.

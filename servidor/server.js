@@ -14,6 +14,7 @@ if (!process.env.STAFF_PASSWORD) {
 
 const pool = require('./lib/db');
 const { error, asyncH, normalizarCategoria, aProducto } = require('./lib/helpers');
+const { validarOpciones } = require('./lib/opciones');
 const { login, soloAdmin } = require('./lib/auth');
 
 const path = require('path');
@@ -65,10 +66,13 @@ app.post('/api/products', soloAdmin, asyncH(async (req, res) => {
   const fallo = validarProducto(req.body);
   if (fallo) return error(res, 400, fallo);
   const b = req.body;
+  const op = validarOpciones(b.options);
+  if (op.fallo) return error(res, 400, op.fallo);
   const { rows } = await pool.query(
-    `insert into productos (titulo, descripcion, categoria, precio, imagen_url)
-     values ($1,$2,$3,$4,$5) returning *`,
-    [b.title.trim(), (b.description || '').trim(), normalizarCategoria(b.category), Number(b.price), b.imageUrl || null]
+    `insert into productos (titulo, descripcion, categoria, precio, imagen_url, opciones)
+     values ($1,$2,$3,$4,$5,$6) returning *`,
+    [b.title.trim(), (b.description || '').trim(), normalizarCategoria(b.category), Number(b.price), b.imageUrl || null,
+     op.valor ? JSON.stringify(op.valor) : null]
   );
   res.status(201).json(aProducto(rows[0]));
 }));
@@ -79,10 +83,15 @@ app.put('/api/products/:id', soloAdmin, asyncH(async (req, res) => {
   const fallo = validarProducto(req.body);
   if (fallo) return error(res, 400, fallo);
   const b = req.body;
+  // Si no llega "options", la personalización que ya tenía se conserva.
+  const op = validarOpciones(b.options);
+  if (op.fallo) return error(res, 400, op.fallo);
   const { rows } = await pool.query(
-    `update productos set titulo=$1, descripcion=$2, categoria=$3, precio=$4, imagen_url=$5
+    `update productos set titulo=$1, descripcion=$2, categoria=$3, precio=$4, imagen_url=$5,
+            opciones = case when $7 then $8::jsonb else opciones end
      where id=$6 returning *`,
-    [b.title.trim(), (b.description || '').trim(), normalizarCategoria(b.category), Number(b.price), b.imageUrl || null, id]
+    [b.title.trim(), (b.description || '').trim(), normalizarCategoria(b.category), Number(b.price), b.imageUrl || null, id,
+     b.options !== undefined, op.valor ? JSON.stringify(op.valor) : null]
   );
   if (!rows.length) return error(res, 404, 'Producto no encontrado.');
   res.json(aProducto(rows[0]));
@@ -114,6 +123,7 @@ app.use('/api', require('./lib/couriers'));
 app.use('/api', require('./lib/salon'));
 app.use('/api', require('./lib/jornada'));
 app.use('/api', require('./lib/uploads'));
+app.use('/api', require('./lib/webpush').router);
 
 // ---------- Página web (opcional) ----------
 // Si existe la carpeta ../Codigo/web/dist (después de "npm run build" en Codigo/web), el mismo servidor entrega la página.

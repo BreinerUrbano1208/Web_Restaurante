@@ -6,7 +6,7 @@ import type {
 } from './types';
 
 type RespuestaLogin = Sesion | { needsVerification: true; email: string };
-export type ItemNuevo = { productId: number; quantity: number };
+export type ItemNuevo = { productId: number; quantity: number; remove?: string[]; choices?: { group: string; option: string }[] };
 
 // ---------- Cuentas ----------
 export const cuentas = {
@@ -36,7 +36,8 @@ export const publico = {
 export const pedidos = {
   crear: (d: {
     customerName: string; phone: string; type: TipoPedido; tableNumber?: number;
-    address?: string; neighborhood?: string; paymentMethod: MetodoPago; note: string; items: ItemNuevo[];
+    address?: string; neighborhood?: string; location?: { lat: number; lng: number } | null;
+    paymentMethod: MetodoPago; note: string; items: ItemNuevo[];
   }) => api<{ id: number; total: number; status: Estado }>('POST', '/orders', d),
   activos: (q: { status?: Estado; table?: number } = {}) => {
     const p = new URLSearchParams();
@@ -51,6 +52,8 @@ export const pedidos = {
   cancelar: (id: number, reason: string) => api<Pedido>('POST', `/orders/${id}/cancel`, { reason }),
   cambiarMesa: (id: number, tableNumber: number) => api<Pedido>('PATCH', `/orders/${id}/table`, { tableNumber }),
   cambiarPago: (id: number, paymentMethod: MetodoPago) => api<Pedido>('PATCH', `/orders/${id}/payment`, { paymentMethod }),
+  /** Caja confirma que recibió el pago (recoger y domicilio). */
+  confirmarPago: (id: number, paymentMethod: MetodoPago) => api<Pedido>('POST', `/orders/${id}/pay`, { paymentMethod }),
   historial: (q: Record<string, string>) =>
     api<Pedido[]>('GET', `/admin/orders/history?${new URLSearchParams(q).toString()}`),
 };
@@ -70,6 +73,13 @@ export const salon = {
   reservas: (date?: string) => api<Reserva[]>('GET', `/reservations${date ? `?date=${date}` : ''}`),
   crearReserva: (d: Partial<Reserva>) => api<Reserva>('POST', '/reservations', d),
   editarReserva: (id: number, d: Partial<Reserva>) => api<Reserva>('PUT', `/reservations/${id}`, d),
+};
+
+// ---------- Notificaciones del navegador ----------
+export const avisosWeb = {
+  llave: () => api<{ key: string | null }>('GET', '/push/key'),
+  suscribir: (s: PushSubscriptionJSON) => api('POST', '/push/subscribe', s),
+  desuscribir: (endpoint: string) => api('POST', '/push/unsubscribe', { endpoint }),
 };
 
 // ---------- Jornada (caja) ----------

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { admin, pedidos } from '../../api/endpoints';
 import type { Jornada } from '../../api/types';
 import { Aviso, Campo, Cargando, Encabezado, EstadoBadge, Hoja, Vacio } from '../../components/ui';
+import Frases from '../../components/Frases';
 import { dinero, dondeEs, fecha, PAGO } from '../../lib/format';
 import { useDatos } from '../../lib/hooks';
 import { ResumenJornada } from '../personal/Caja';
@@ -48,15 +49,21 @@ function HistorialPedidos() {
           <p className="muted">{datos.length} pedidos · vendido {dinero(total)}</p>
           <div className="tabla-envoltura">
             <table>
-              <thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Pago</th><th>Estado</th><th className="num">Total</th></tr></thead>
+              <thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Pago</th><th>Atendió</th><th>Estado</th><th className="num">Total</th></tr></thead>
               <tbody>
                 {datos.map((p) => (
                   <tr key={p.id}>
                     <td>{p.id}</td><td>{fecha(p.createdAt)}</td>
                     <td>{p.customerName}<div className="muted chico">{p.phone}</div></td>
                     <td>{dondeEs(p)}</td>
-                    <td className="chico">{p.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</td>
+                    <td className="chico">{p.items.map((i, k) => <div key={k}>{i.quantity}× {i.name}<Frases c={i.custom} /></div>)}</td>
                     <td>{PAGO[p.paymentMethod]}</td>
+                    <td className="chico">
+                      {p.takenBy && <div>Tomó: {p.takenBy.name}</div>}
+                      {p.waiter && p.waiter !== p.takenBy?.name && <div>Mesero: {p.waiter}</div>}
+                      {p.paidBy && <div>Cobró: {p.paidBy.name}</div>}
+                      {!p.takenBy && !p.waiter && !p.paidBy && <span className="muted">—</span>}
+                    </td>
                     <td><EstadoBadge estado={p.status} /></td>
                     <td className="num">{dinero(p.total)}</td>
                   </tr>

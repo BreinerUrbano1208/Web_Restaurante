@@ -6,6 +6,55 @@ import { ESTADO } from '../lib/format';
 import Icono, { type NombreIcono } from './Icono';
 import Comida, { elegirComida } from './Comida';
 
+/** Campo de contraseña con botón para verla u ocultarla. */
+export function Clave({ valor, cambiar, nueva, id }: { valor: string; cambiar: (v: string) => void; nueva: boolean; id?: string }) {
+  const [ver, setVer] = useState(false);
+  return (
+    <div className="clave">
+      <input id={id} type={ver ? 'text' : 'password'} value={valor} onChange={(e) => cambiar(e.target.value)} required minLength={nueva ? 8 : 1}
+        autoComplete={nueva ? 'new-password' : 'current-password'} />
+      <button type="button" className="btn-icono" onClick={() => setVer(!ver)} aria-label={ver ? 'Ocultar contraseña' : 'Ver contraseña'} title={ver ? 'Ocultar' : 'Ver'}>
+        <Icono n={ver ? 'ojo_no' : 'ojo'} size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** Contraseña nueva + confirmación. Devuelve si coinciden con clavesListas(). */
+export const clavesListas = (clave: string, repetir: string) => clave.length >= 8 && clave === repetir;
+export function ClavesNuevas({ clave, repetir, cambiar, cambiarRepetir, etiqueta = 'Contraseña', ayuda = 'Mínimo 8 caracteres.' }: {
+  clave: string; repetir: string; cambiar: (v: string) => void; cambiarRepetir: (v: string) => void; etiqueta?: string; ayuda?: string;
+}) {
+  const escrito = repetir.length > 0;
+  const iguales = clave === repetir;
+  return (
+    <>
+      <Campo label={etiqueta} ayuda={ayuda}><Clave valor={clave} cambiar={cambiar} nueva /></Campo>
+      <label className="campo">
+        <span className="campo-label">Confirma la contraseña</span>
+        <Clave valor={repetir} cambiar={cambiarRepetir} nueva />
+        {escrito && (
+          <span className={`coincide ${iguales ? 'si' : 'no'}`} role="status">
+            <Icono n={iguales ? 'check' : 'cerrar'} size={14} /> {iguales ? 'Las contraseñas coinciden' : 'Las contraseñas no coinciden'}
+          </span>
+        )}
+      </label>
+    </>
+  );
+}
+
+/** Dinero en pesos: muestra puntos de miles mientras se escribe (100.000) y entrega solo los dígitos. */
+export const miles = (digitos: string) => (digitos ? Number(digitos).toLocaleString('es-CO') : '');
+export function CampoDinero({ valor, cambiar, placeholder = '0', autoFocus }: { valor: string; cambiar: (digitos: string) => void; placeholder?: string; autoFocus?: boolean }) {
+  return (
+    <div className="campo-dinero">
+      <span aria-hidden>$</span>
+      <input inputMode="numeric" autoComplete="off" placeholder={placeholder} value={miles(valor)} autoFocus={autoFocus}
+        onChange={(e) => cambiar(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10))} />
+    </div>
+  );
+}
+
 export function Cargando({ texto = 'Cargando…' }: { texto?: string }) {
   return <div className="cargando" role="status"><span className="spinner" aria-hidden /> {texto}</div>;
 }

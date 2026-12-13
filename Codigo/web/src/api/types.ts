@@ -4,6 +4,12 @@ export type Estado = 'RECIBIDO' | 'EN_PREPARACION' | 'LISTO' | 'EN_CAMINO' | 'EN
 export type TipoPedido = 'recoger' | 'domicilio' | 'mesa';
 export type MetodoPago = 'EFECTIVO' | 'TARJETA' | 'NEQUI' | 'DAVIPLATA' | 'BREB';
 
+export interface OpcionGrupo { name: string; price: number }
+/** Grupo de opciones de un producto: min 1 y max 1 = elegir uno obligatorio (ej. sabor de las alas). */
+export interface GrupoOpciones { name: string; min: number; max: number; options: OpcionGrupo[] }
+/** removable: lo que se puede quitar (null = se toma de la descripción). */
+export interface OpcionesProducto { removable: string[] | null; groups: GrupoOpciones[] }
+
 export interface Producto {
   id: number;
   title: string;
@@ -12,7 +18,12 @@ export interface Producto {
   price: number;
   imageUrl: string | null;
   available: boolean;
+  options?: OpcionesProducto | null;
 }
+
+export interface Eleccion { group: string; option: string; price: number }
+/** Lo que el cliente quitó o eligió en un producto. */
+export interface Personalizacion { remove: string[]; choices: Eleccion[] }
 
 export interface Usuario {
   id: number;
@@ -38,7 +49,8 @@ export interface Sesion {
   user: Usuario | null;
 }
 
-export interface ItemPedido { productId: number; name: string; price: number; quantity: number }
+export interface ItemPedido { productId: number; name: string; price: number; quantity: number; custom?: Personalizacion | null }
+export interface Persona { name: string; role: Rol }
 
 export interface Repartidor { id: number; code: string; name: string; phone: string; active: boolean }
 
@@ -59,6 +71,15 @@ export interface Pedido {
   servedAt: number | null;
   tip: number;
   inc: number;
+  /** Caja ya confirmó el pago. */
+  paid: boolean;
+  paidAt: number | null;
+  paidBy: Persona | null;
+  /** Mesero o cajero que cargó el pedido. */
+  takenBy: Persona | null;
+  /** Mesero asignado a la mesa. */
+  waiter: string | null;
+  location: { lat: number; lng: number } | null;
   createdAt: number;
   updatedAt: number;
   items: ItemPedido[];

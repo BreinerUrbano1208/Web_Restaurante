@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { Rol } from '../api/types';
 import { ROL } from '../lib/format';
@@ -6,8 +5,11 @@ import { useCarrito } from '../state/carrito';
 import { useNegocio } from '../state/negocio';
 import { useSesion } from '../state/sesion';
 import { useTienda } from '../state/tienda';
+import { BuscadorSugerencias } from './Tienda';
 import { categoria } from '../lib/categoria';
 import Icono, { type NombreIcono } from './Icono';
+import ActivarAvisos from './ActivarAvisos';
+import { desactivarAvisos } from '../lib/avisosWeb';
 
 // Menú según el rol (las mismas pestañas que AppRoot.kt).
 const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIcono }[]> = {
@@ -65,7 +67,6 @@ export default function Layout() {
   const busqueda = new URLSearchParams(ubicacion.search);
   const cats = pathname === '/productos' ? busqueda.getAll('cat') : [];
   const catActiva = cats.length === 1 ? cats[0] : null;
-  const [q, setQ] = useState('');
   const enlaces = MENU[rol ?? 'anonimo'];
   // En la página de entrar solo va el nombre del restaurante: nada de menús que distraigan.
   const enEntrar = pathname === '/entrar';
@@ -87,12 +88,7 @@ export default function Layout() {
               </span>
             )}
           </NavLink>
-          {esCliente && (
-            <form className="buscador buscador-barra solo-pc" role="search" onSubmit={(e) => { e.preventDefault(); ir(q.trim() ? `/productos?q=${encodeURIComponent(q.trim())}` : '/productos'); }}>
-              <Icono n="buscar" size={18} />
-              <input type="search" placeholder="Busca hamburguesas, salchipapas, bebidas…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar en el menú" />
-            </form>
-          )}
+          {esCliente && <BuscadorSugerencias className="buscador-barra solo-pc" placeholder="Busca hamburguesas, salchipapas, bebidas…" />}
           {enEntrar ? (
             <NavLink to="/menu" className="btn btn-borde"><Icono n="atras" size={18} /> Ver el menú</NavLink>
           ) : <div className="barra-derecha">
@@ -107,7 +103,11 @@ export default function Layout() {
                   {sesion.user?.name ?? ROL[sesion.role]}
                   <small>{ROL[sesion.role]}</small>
                 </span>
-                <button className="btn-icono" onClick={() => { salir(); ir('/'); }} aria-label="Salir" title="Salir"><Icono n="salir" /></button>
+                <button className="btn-icono" aria-label="Salir" title="Salir" onClick={async () => {
+                  // Este navegador deja de recibir los avisos de esta cuenta (máximo 1,5 s de espera).
+                  await Promise.race([desactivarAvisos().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+                  salir(); ir('/');
+                }}><Icono n="salir" /></button>
               </>
             ) : (
               <NavLink to="/entrar" className="btn btn-primario">Entrar</NavLink>
@@ -148,6 +148,7 @@ export default function Layout() {
         )}
       </header>
       <main className="contenido">
+        {!enEntrar && <ActivarAvisos />}
         <div key={pathname} className="entra"><Outlet /></div>
       </main>
       {abajo && (

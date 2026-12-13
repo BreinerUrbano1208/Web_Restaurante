@@ -3,7 +3,7 @@ import { admin } from '../../api/endpoints';
 import type { Rol } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono from '../../components/Icono';
-import { Aviso, Campo, Cargando, Encabezado, Vacio, Hoja } from '../../components/ui';
+import { Aviso, Campo, Cargando, ClavesNuevas, clavesListas, Encabezado, Vacio, Hoja } from '../../components/ui';
 import { ROL } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
 
@@ -56,23 +56,29 @@ export default function Personal() {
 
 function NuevaCuenta({ cerrar, listo }: { cerrar: () => void; listo: () => void }) {
   const [f, setF] = useState({ name: '', email: '', password: '', role: 'mesero' as Rol });
+  const [repetir, setRepetir] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { ocupado, ejecutar } = useAccion();
-  const enviar = (e: FormEvent) => { e.preventDefault(); ejecutar(async () => { await admin.crearPersonal(f); listo(); }, setError); };
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    if (f.password !== repetir) { setError('Las contraseñas no coinciden.'); return; }
+    ejecutar(async () => { await admin.crearPersonal(f); listo(); }, setError);
+  };
 
   return (
     <Hoja titulo="Nueva cuenta del personal" icono="personas" cerrar={cerrar}>
       <form className="form" onSubmit={enviar}>
         <Campo label="Nombre"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required minLength={2} /></Campo>
         <Campo label="Correo"><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Campo>
-        <Campo label="Contraseña" ayuda="Mínimo 8 caracteres. Entrégasela a la persona."><input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required minLength={8} autoComplete="new-password" /></Campo>
+        <ClavesNuevas clave={f.password} repetir={repetir} cambiar={(v) => setF({ ...f, password: v })} cambiarRepetir={setRepetir}
+          ayuda="Mínimo 8 caracteres. Entrégasela a la persona." />
         <Campo label="Rol">
           <div className="segmentos">
             {ROLES.map((r) => <button type="button" key={r} className={f.role === r ? 'sel' : ''} onClick={() => setF({ ...f, role: r })}>{ROL[r]}</button>)}
           </div>
         </Campo>
         {error && <Aviso>{error}</Aviso>}
-        <button className="btn btn-primario" disabled={ocupado}>Crear cuenta</button>
+        <button className="btn btn-primario" disabled={ocupado || !clavesListas(f.password, repetir)}>Crear cuenta</button>
       </form>
     </Hoja>
   );

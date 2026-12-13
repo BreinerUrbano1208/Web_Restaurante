@@ -4,6 +4,7 @@ import { cuentas, publico, salon } from '../../api/endpoints';
 import type { Estado, Pedido } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
+import Frases from '../../components/Frases';
 import { Aviso, EstadoBadge, Seguimiento, Vacio } from '../../components/ui';
 import { dinero, fecha, hace, hora, minutosDesde, PAGO, TIPO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
@@ -68,7 +69,10 @@ function OrdenActiva({ p }: { p: Pedido }) {
           <div className="mi-orden-estado">{f.titulo}</div>
           <p className="muted">{f.detalle}</p>
         </div>
-        <strong className="precio" style={{ fontSize: '1.15rem' }}>{dinero(p.total)}</strong>
+        <div style={{ textAlign: 'right' }}>
+          <strong className="precio" style={{ fontSize: '1.15rem' }}>{dinero(p.total)}</strong>
+          {p.paid && p.type !== 'mesa' && <div><span className="sello-pago pagado"><Icono n="check" size={13} /> Pago recibido</span></div>}
+        </div>
       </div>
       <Seguimiento pasos={pasosVista} actual={ps.indexOf(p.status)} />
       {p.status === 'EN_CAMINO' && p.courier?.phone && (
@@ -78,7 +82,7 @@ function OrdenActiva({ p }: { p: Pedido }) {
       <details className="desplegable">
         <summary>Ver lo que pediste ({p.items.reduce((s, i) => s + i.quantity, 0)}) <Icono n="abajo" size={18} /></summary>
         <ul className="items" style={{ marginTop: 10 }}>
-          {p.items.map((it, k) => <li key={k}><span className="cant">{it.quantity}×</span><span style={{ flex: 1 }}>{it.name}</span><span>{dinero(it.price * it.quantity)}</span></li>)}
+          {p.items.map((it, k) => <li key={k}><span className="cant">{it.quantity}×</span><span style={{ flex: 1 }}>{it.name}<Frases c={it.custom} /></span><span>{dinero(it.price * it.quantity)}</span></li>)}
         </ul>
         {p.note && <div className="nota" style={{ marginTop: 8 }}><Icono n="nota" size={16} /> {p.note}</div>}
         <p className="muted chico" style={{ marginTop: 8 }}>Pago en {PAGO[p.paymentMethod]}</p>
@@ -115,7 +119,7 @@ export default function MisPedidos() {
     let n = 0;
     for (const it of p.items) {
       const prod = porId.get(it.productId);
-      if (prod?.available !== false && prod) { carrito.poner(prod, carrito.cantidadDe(prod.id) + it.quantity); n++; }
+      if (prod?.available !== false && prod) { carrito.agregarLinea(prod, it.quantity, it.custom ?? null); n++; }
     }
     if (!n) { avisar('Esos productos ya no están disponibles', 'error'); return; }
     avisar(n < p.items.length ? 'Agregamos lo que sigue disponible' : 'Listo, lo pusimos en tu carrito');

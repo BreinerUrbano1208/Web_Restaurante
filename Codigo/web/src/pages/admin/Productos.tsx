@@ -3,10 +3,11 @@ import { admin } from '../../api/endpoints';
 import type { Producto } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono from '../../components/Icono';
-import { Aviso, Campo, Cargando, Encabezado, Hoja, Imagen, Interruptor, Vacio } from '../../components/ui';
+import { Aviso, Campo, CampoDinero, Cargando, Encabezado, Hoja, Imagen, Interruptor, Vacio } from '../../components/ui';
 import { categoria, ordenCategorias } from '../../lib/categoria';
 import { dinero } from '../../lib/format';
 import { comprimirImagen, useAccion, useDatos } from '../../lib/hooks';
+import EditorOpciones, { aEditor, deEditor } from './EditorOpciones';
 
 // Productos del menú (AdminBusiness.kt): crear, editar, foto, disponible y borrar.
 export default function Productos() {
@@ -71,8 +72,9 @@ export default function Productos() {
 function EditarProducto({ p, categorias, cerrar, listo }: { p: Partial<Producto>; categorias: string[]; cerrar: () => void; listo: (p: Producto) => void }) {
   const [f, setF] = useState({
     title: p.title ?? '', description: p.description ?? '', category: p.category ?? '',
-    price: p.price ? String(p.price) : '', imageUrl: p.imageUrl ?? null as string | null,
+    price: p.price ? String(Math.round(Number(p.price))) : '', imageUrl: p.imageUrl ?? null as string | null,
   });
+  const [opciones, setOpciones] = useState(() => aEditor(p.options));
   const [error, setError] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const { ocupado, ejecutar } = useAccion();
@@ -93,7 +95,10 @@ function EditarProducto({ p, categorias, cerrar, listo }: { p: Partial<Producto>
 
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    const datos = { title: f.title, description: f.description, category: f.category, price: Number(f.price), imageUrl: f.imageUrl };
+    const op = deEditor(opciones);
+    const sinNombre = op?.groups.find((g) => !g.name || !g.options.length);
+    if (sinNombre) { setError('Cada grupo de personalización necesita un nombre y al menos una opción.'); return; }
+    const datos = { title: f.title, description: f.description, category: f.category, price: Number(f.price), imageUrl: f.imageUrl, options: op };
     ejecutar(async () => listo(p.id ? await admin.editarProducto(p.id, datos) : await admin.crearProducto(datos)), setError);
   };
 
@@ -112,13 +117,14 @@ function EditarProducto({ p, categorias, cerrar, listo }: { p: Partial<Producto>
         </div>
         <Campo label="Nombre"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required /></Campo>
         <div className="fila">
-          <Campo label="Precio"><input type="number" min={1} step="any" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} required /></Campo>
+          <Campo label="Precio"><CampoDinero valor={f.price} cambiar={(v) => setF({ ...f, price: v })} /></Campo>
           <Campo label="Categoría">
             <input list="categorias" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} placeholder="Platos, Bebidas…" />
             <datalist id="categorias">{categorias.map((c) => <option key={c} value={c} />)}</datalist>
           </Campo>
         </div>
         <Campo label="Descripción"><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Campo>
+        <EditorOpciones valor={opciones} cambiar={setOpciones} descripcion={f.description} />
         {error && <Aviso>{error}</Aviso>}
         <button className="btn btn-primario" disabled={ocupado || subiendo}>Guardar</button>
       </form>
