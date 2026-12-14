@@ -160,10 +160,6 @@
 .parecido span { font-size: .8rem; color: var(--tinta-2); }
 
 /* ---------- Ventana "Agregado" ---------- */
-.agregado-producto { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 18px; background: var(--ok-suave); animation: rebote .45s var(--resorte); }
-.agregado-producto .miniatura { width: 58px; height: 58px; }
-.agregado-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; padding: 0 4px; color: var(--tinta-2); font-size: .92rem; }
-.agregado-total strong { font-family: var(--display); font-size: 1.3rem; color: var(--tinta); }
 
 /* ---------- Carrito lateral ---------- */
 .cajon-fondo { position: fixed; inset: 0; z-index: 70; background: rgb(20 22 30 / 38%); backdrop-filter: blur(3px); animation: aparecer .25s ease both; }
@@ -348,19 +344,19 @@
 .abrir-ico { justify-self: center; width: 68px; height: 68px; border-radius: 22px; display: grid; place-items: center; background: var(--ok-suave); color: var(--ok); box-shadow: var(--sombra-1); }
 .abrir-jornada h2 { text-align: center; font-size: 1.7rem; margin: -4px 0 -10px; }
 .abrir-jornada > p { text-align: center; max-width: 40ch; justify-self: center; }
-.dias-jornada { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.dias-jornada > button, .dias-jornada > label { display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 64px; padding: 8px; border-radius: 16px;
-  border: 1.5px solid var(--linea); background: var(--hundido); color: var(--tinta); cursor: pointer; font: inherit; text-align: center; transition: border-color .2s, background .2s, transform .2s var(--resorte); }
-.dias-jornada > :hover { transform: translateY(-2px); }
-.dias-jornada small { color: var(--tinta-2); font-size: .78rem; text-transform: capitalize; }
-.dias-jornada .sel { border-color: var(--marca); background: var(--marca-suave); color: var(--marca-tinta); }
-.dias-jornada input[type="date"] { width: 100%; min-width: 0; border: 0; background: transparent; padding: 0; font-size: .78rem; color: var(--tinta-2); text-align: center; }
+.dia-fijo { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 18px; border: 1.5px solid var(--linea); background: var(--hundido); }
+.dia-fijo-ico { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: var(--marca-suave); color: var(--marca-tinta); }
+.dia-fijo small { display: block; color: var(--tinta-2); font-size: .78rem; font-weight: 600; }
+.dia-fijo strong { display: block; font-size: 1.02rem; }
+.dia-fijo strong::first-letter { text-transform: uppercase; }
+.dia-fijo-hora { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.caja-abierta-por { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; color: var(--tinta); }
+.caja-abierta-por > svg { color: var(--ok); }
+.caja-cuando::before { content: "· "; }
+@media (max-width: 760px) { .caja-cuando { flex-basis: 100%; } .caja-cuando::before { content: none; } }
 .campo-dinero { position: relative; }
 .campo-dinero > span { position: absolute; left: 16px; top: 50%; translate: 0 -50%; font-weight: 800; color: var(--tinta-2); font-size: 1.15rem; pointer-events: none; }
 .campo-dinero input { padding-left: 34px; font-size: 1.35rem; font-weight: 800; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
-.abrir-resumen { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border-radius: 16px; background: var(--hundido); color: var(--tinta-2); font-size: .9rem; }
-.abrir-resumen strong { color: var(--tinta); text-transform: none; }
-.abrir-resumen span:first-child strong::first-letter { text-transform: uppercase; }
 
 /* ---------- Cierre de caja: zona aparte, cerrada por defecto ---------- */
 .zona-cierre { margin-top: 28px; border: 1.5px dashed var(--linea); border-radius: 22px; background: var(--superficie); overflow: hidden; }
@@ -372,7 +368,8 @@
 .zona-cierre-cuerpo { padding: 0 18px 18px; display: grid; gap: 12px; justify-items: start; animation: aparecer .25s var(--salida) both; }
 @media (max-width: 760px) {
   .abrir-jornada { padding: 26px 20px 22px; border-radius: 24px; }
-  .dias-jornada > button, .dias-jornada > label { min-height: 58px; }
+  .dia-fijo { grid-template-columns: auto 1fr; }
+  .dia-fijo-hora { grid-column: 2; }
 }
 
 /* ---------- Salón: jornada cerrada y mesa asignada ---------- */

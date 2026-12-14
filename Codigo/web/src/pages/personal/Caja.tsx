@@ -1,21 +1,29 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { jornada } from '../../api/endpoints';
 import type { Jornada, MetodoPago } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
-import { Aviso, Campo, CampoDinero, Cargando, Hoja } from '../../components/ui';
+import { Aviso, Campo, CampoDinero, Cargando, Clave, Hoja } from '../../components/ui';
 import { dinero, fecha, hora, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
 import { useNegocio } from '../../state/negocio';
+import { useSesion } from '../../state/sesion';
 
-const hoyISO = (delta = 0) => {
-  const d = new Date(); d.setDate(d.getDate() + delta);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// El día de la jornada no se elige: es el día en que se abre (lo pone el servidor al guardarla).
+const diaLargo = (d: Date | number) => new Date(d).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const ROL: Record<string, string> = { cajero: 'Cajero', admin: 'Administrador' };
+const quienAbrio = (j: Jornada) => {
+  const rol = ROL[j.openedBy] ?? j.openedBy;
+  return j.openedByName && j.openedByName !== rol ? `${j.openedByName} (${rol.toLowerCase()})` : rol;
 };
-const fechaDe = (iso: string) => { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); };
-const diaLargo = (iso: string) => fechaDe(iso).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
-const diaCorto = (iso: string) => fechaDe(iso).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' });
+
+// Reloj que se actualiza cada 30 s, para que la fecha mostrada siempre sea la de hoy.
+function useAhora() {
+  const [ahora, setAhora] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setAhora(new Date()), 30_000); return () => clearInterval(t); }, []);
+  return ahora;
+}
 
 const ICONO_PAGO: Record<MetodoPago, NombreIcono> = { EFECTIVO: 'billete', TARJETA: 'tarjeta', NEQUI: 'celular', DAVIPLATA: 'celular', BREB: 'celular' };
 
@@ -52,9 +60,11 @@ export default function Caja() {
   const { recargar: recargarNegocio } = useNegocio();
   const { ocupado, ejecutar } = useAccion();
   const confirmar = useConfirmar();
+  const { sesion } = useSesion();
+  const ahora = useAhora();
   const [caja, setCaja] = useState('');
   const [nota, setNota] = useState('');
-  const [dia, setDia] = useState(hoyISO());
+  const [clave, setClave] = useState('');
   const [verCierre, setVerCierre] = useState(false);
   const [cerrada, setCerrada] = useState<Jornada | null>(null);
 
@@ -65,8 +75,8 @@ export default function Caja() {
   const abrir = (e: FormEvent) => {
     e.preventDefault();
     ejecutar(async () => {
-      const nombreDia = diaLargo(dia);
-      await jornada.abrir(Number(caja) || 0, [`Jornada del ${nombreDia}`, nota.trim()].filter(Boolean).join(' · '));
+      await jornada.abrir(Number(caja) || 0, nota.trim(), clave);
+      setClave(''); setNota(''); setCaja('');
       setCerrada(null); await recargar(); recargarNegocio();
       avisar('¡Jornada abierta! Ya pueden entrar pedidos');
     });
@@ -90,7 +100,12 @@ export default function Caja() {
         <div>
           <span className={`punto ${j ? 'abierto' : 'cerrado'}`}>{j ? 'Jornada abierta' : 'Jornada cerrada'}</span>
           <h1 style={{ marginTop: 10 }}>Caja</h1>
-          <p className="muted">{j ? `Abierta por ${j.openedBy} desde ${fecha(j.openedAt)}` : 'Abre la jornada para empezar a recibir pedidos.'}</p>
+          {j ? (
+            <p className="caja-abierta-por">
+              <Icono n="llave" size={16} /> Caja abierta por <strong>{quienAbrio(j)}</strong>
+              <span className="muted caja-cuando">{diaLargo(j.openedAt)}, {hora(j.openedAt)}</span>
+            </p>
+          ) : <p className="muted">Abre la jornada para empezar a recibir pedidos.</p>}
         </div>
         {j && <div className="encabezado-acciones">
           <Link to="/pedidos" className="btn btn-borde"><Icono n="bolsa" size={18} /> Ver pedidos</Link>
@@ -101,35 +116,22 @@ export default function Caja() {
         <form className="abrir-jornada" onSubmit={abrir}>
           <span className="abrir-ico"><Icono n="llave" size={30} /></span>
           <h2>Abrir jornada</h2>
-          <p className="muted">Elige el día, cuenta el dinero con el que empiezas y ábrela. Desde ese momento entran pedidos.</p>
+          <p className="muted">Cuenta el dinero con el que empiezas y confirma con tu contraseña. Desde ese momento entran pedidos.</p>
 
-          <div className="campo">
-            <span className="campo-label">Día de la jornada</span>
-            <div className="dias-jornada" role="radiogroup" aria-label="Día de la jornada">
-              {[0, -1].map((d) => {
-                const iso = hoyISO(d);
-                return (
-                  <button type="button" key={iso} role="radio" aria-checked={dia === iso} className={dia === iso ? 'sel' : ''} onClick={() => setDia(iso)}>
-                    <strong>{d === 0 ? 'Hoy' : 'Ayer'}</strong><small>{diaCorto(iso)}</small>
-                  </button>
-                );
-              })}
-              <label className={`otro-dia ${dia !== hoyISO() && dia !== hoyISO(-1) ? 'sel' : ''}`}>
-                <strong>Otro día</strong>
-                <input type="date" value={dia} max={hoyISO(1)} onChange={(e) => e.target.value && setDia(e.target.value)} aria-label="Elegir otro día" />
-              </label>
-            </div>
-            <span className="campo-ayuda">Útil si el turno empieza después de medianoche y pertenece al día anterior.</span>
+          <div className="dia-fijo" aria-label="Día de la jornada">
+            <span className="dia-fijo-ico"><Icono n="calendario" size={20} /></span>
+            <span><small>Jornada de hoy</small><strong>{diaLargo(ahora)}</strong></span>
+            <span className="dia-fijo-hora"><Icono n="reloj" size={15} /> {hora(ahora.getTime())}</span>
           </div>
 
           <Campo label="Dinero inicial en caja"><CampoDinero valor={caja} cambiar={setCaja} /></Campo>
-          <Campo label="Nota (opcional)"><input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={150} placeholder="Turno de la noche…" /></Campo>
+          <Campo label="Nota (opcional)"><input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={150} placeholder="Escribir…" /></Campo>
 
-          <div className="abrir-resumen">
-            <span>Jornada del <strong>{diaLargo(dia)}</strong></span>
-            <span>Caja inicial <strong>{dinero(Number(caja) || 0)}</strong></span>
-          </div>
-          <button className="btn btn-primario btn-grande btn-ancho" disabled={ocupado}><Icono n="check" size={18} /> {ocupado ? 'Abriendo…' : 'Abrir jornada'}</button>
+          <Campo label={`Contraseña de ${sesion?.user?.name ?? ROL[sesion?.role ?? ''] ?? 'tu cuenta'}`} ayuda="Queda registrado quién abrió la caja.">
+            <Clave valor={clave} cambiar={setClave} nueva={false} />
+          </Campo>
+
+          <button className="btn btn-primario btn-grande btn-ancho" disabled={ocupado}><Icono n="check" size={18} /> {ocupado ? 'Abriendo…' : `Abrir caja · ${dinero(Number(caja) || 0)}`}</button>
         </form>
       ) : (
         <>
@@ -138,7 +140,12 @@ export default function Caja() {
           <ResumenJornada j={j} />
 
           <section className={`zona-cierre ${verCierre ? 'abierta' : ''}`}>
-            <button type="button" className="zona-cierre-titulo" onClick={() => setVerCierre(!verCierre)} aria-expanded={verCierre}>
+            <button type="button" className="zona-cierre-titulo" aria-expanded={verCierre}
+              onClick={(e) => {
+                const abrirla = !verCierre; setVerCierre(abrirla);
+                const zona = e.currentTarget.parentElement;
+                if (abrirla && zona) requestAnimationFrame(() => zona.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+              }}>
               <span className="hoja-ico tono-ico-peligro"><Icono n="alerta" size={18} /></span>
               <span><strong>Cierre de caja</strong><small>Solo al terminar el turno. Pide tu contraseña.</small></span>
               <Icono n="abajo" size={18} />
@@ -155,7 +162,7 @@ export default function Caja() {
 
       {cerrada && (
         <Hoja titulo="Cierre de caja" icono="check" tono="ok" ancha cerrar={() => setCerrada(null)}
-          sub={`${fecha(cerrada.openedAt)} – ${cerrada.closedAt ? hora(cerrada.closedAt) : 'ahora'}`}
+          sub={`${fecha(cerrada.openedAt)} – ${cerrada.closedAt ? hora(cerrada.closedAt) : 'ahora'} · Abrió ${quienAbrio(cerrada)}${cerrada.closedByName ? ` · Cerró ${cerrada.closedByName}` : ''}`}
           pie={<button className="btn btn-primario" onClick={() => setCerrada(null)}>Listo</button>}>
           <ResumenJornada j={cerrada} />
         </Hoja>

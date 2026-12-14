@@ -85,7 +85,7 @@ export const avisosWeb = {
 // ---------- Jornada (caja) ----------
 export const jornada = {
   resumen: () => api<Jornada | { open: false }>('GET', '/jornada/summary'),
-  abrir: (openingCash: number, note: string) => api<Jornada>('POST', '/jornada/open', { openingCash, note }),
+  abrir: (openingCash: number, note: string, password: string) => api<Jornada>('POST', '/jornada/open', { openingCash, note, password }),
   cerrar: (password: string) => api<Jornada>('POST', '/jornada/close', { password }),
 };
 

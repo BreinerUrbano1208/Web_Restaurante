@@ -5,6 +5,7 @@ import { categoria } from '../lib/categoria';
 import { ESTADO } from '../lib/format';
 import Icono, { type NombreIcono } from './Icono';
 import Comida, { elegirComida } from './Comida';
+import { bloquearScroll } from '../lib/bloqueoScroll';
 
 /** Campo de contraseña con botón para verla u ocultarla. */
 export function Clave({ valor, cambiar, nueva, id }: { valor: string; cambiar: (v: string) => void; nueva: boolean; id?: string }) {
@@ -105,9 +106,8 @@ export function Hoja({ titulo, sub, icono, tono = 'marca', cerrar, children, pie
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') salir(); };
     window.addEventListener('keydown', k);
-    const antes = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = antes; };
+    const soltar = bloquearScroll();
+    return () => { window.removeEventListener('keydown', k); soltar(); };
   }, [salir]);
   return createPortal(
     <div className={`hoja-fondo ${saliendo ? 'sale' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget) salir(); }}>

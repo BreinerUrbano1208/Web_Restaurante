@@ -2,17 +2,19 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { mensajeDe } from '../../api/client';
 import { pedidos, publico } from '../../api/endpoints';
-import type { MetodoPago, TipoPedido } from '../../api/types';
+import type { MetodoPago, Producto, TipoPedido } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
-import { CreandoPedido } from '../../components/Tienda';
-import { Aviso, Campo, Contador, Miniatura, Opcion, Vacio } from '../../components/ui';
+import { CreandoPedido, MiniTarjeta } from '../../components/Tienda';
+import { Aviso, Campo, Contador, Hoja, Miniatura, Opcion, Vacio } from '../../components/ui';
 import { dinero, METODOS, PAGO, TIPO } from '../../lib/format';
 import { useDatos } from '../../lib/hooks';
 import Frases from '../../components/Frases';
 import { claveLinea, precioLinea, useCarrito } from '../../state/carrito';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
+import { useTienda } from '../../state/tienda';
+import { complementos } from '../../lib/tienda';
 
 const ENTREGA: { t: TipoPedido; icono: NombreIcono; titulo: string; desc: string; tono: number }[] = [
   { t: 'recoger', icono: 'bolsa', titulo: 'Para recoger', desc: 'Pasas por él al local', tono: 3 },
@@ -47,6 +49,10 @@ export default function Carrito() {
   const [creando, setCreando] = useState<{ listo: boolean; numero?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Sugerencias ("¿Le sumas algo?"): salen una sola vez, al tocar Ordenar.
+  const { tienda } = useTienda();
+  const [sugeridos, setSugeridos] = useState<Producto[] | null>(null);
+  const [yaSugerido, setYaSugerido] = useState(false);
 
   const mesas = useDatos(publico.mesas, tipo === 'mesa' && paso === 1 ? 15_000 : 0, [tipo, paso]);
   const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
@@ -69,6 +75,11 @@ export default function Carrito() {
 
   const siguiente = () => {
     if (paso === 0 && !sesion) { ir('/entrar', { state: { desde: '/carrito' } }); return; }
+    if (paso === 0 && !yaSugerido && tienda) {
+      const lista = complementos(tienda, new Set(carrito.lineas.map((l) => l.producto.id)), 4);
+      setYaSugerido(true);
+      if (lista.length) { setSugeridos(lista); return; }
+    }
     if (paso === 1 && falta) { setError(falta); return; }
     irA(paso + 1);
   };
@@ -133,6 +144,20 @@ export default function Carrito() {
           </button>
         ))}
       </div>
+
+      {sugeridos && (
+        <Hoja titulo="¿Le sumas algo?" sub="Antes de ordenar, esto combina con tu pedido" icono="mas" tono="coral" chica
+          cerrar={() => setSugeridos(null)}
+          pie={<>
+            <button className="btn btn-borde" onClick={() => setSugeridos(null)}>Volver</button>
+            <button className="btn btn-primario" style={{ flex: 1 }} onClick={() => { setSugeridos(null); irA(1); }}>
+              Continuar · {dinero(carrito.total)} <Icono n="flecha" size={18} />
+            </button>
+          </>}>
+          <div className="pila" style={{ gap: 8 }}>{sugeridos.map((x) => <MiniTarjeta key={x.id} p={x} />)}</div>
+          <button className="btn btn-texto" style={{ marginTop: 10, width: '100%' }} onClick={() => { setSugeridos(null); irA(1); }}>No, gracias</button>
+        </Hoja>
+      )}
 
       <div className="checkout">
         <section key={paso} className={`paso-panel ${atras ? 'atras' : ''}`}>

@@ -90,7 +90,7 @@ function HistorialJornadas() {
             <tbody>
               {datos.map((j) => (
                 <tr key={j.id}>
-                  <td>{fecha(j.openedAt)}</td><td>{j.closedAt ? fecha(j.closedAt) : '—'}</td><td>{j.closedBy ?? '—'}</td>
+                  <td>{fecha(j.openedAt)}</td><td>{j.closedAt ? fecha(j.closedAt) : '—'}</td><td>{j.closedByName ?? j.closedBy ?? '—'}</td>
                   <td className="num">{j.orders ?? 0}</td><td className="num">{dinero(j.total ?? 0)}</td>
                   <td><button className="btn btn-suave btn-chico" onClick={() => setVer(j)}>Ver</button></td>
                 </tr>

@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { publico } from '../api/endpoints';
 import type { Personalizacion, Producto } from '../api/types';
-import { Agregado, CarritoLateral, DetalleProducto } from '../components/Tienda';
+import { avisar } from '../components/Avisos';
+import { CarritoLateral, DetalleProducto } from '../components/Tienda';
 import { useDatos } from '../lib/hooks';
 import { exigeEleccion } from '../lib/personalizar';
 import { armarTienda, type Tienda } from '../lib/tienda';
 import { useCarrito } from './carrito';
+import { useSesion } from './sesion';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 interface Ctx {
   tienda: Tienda | null;
@@ -13,7 +16,8 @@ interface Ctx {
   recargar: () => void;
   /** Abre la ventana con el detalle del producto. */
   ver: (p: Producto) => void;
-  /** Agrega al pedido y muestra la ventana de "¡Agregado!". Si hay que elegir algo (ej. el sabor), abre el detalle. */
+  /** Agrega al pedido y avisa con un mensaje corto. Si hay que elegir algo (ej. el sabor), abre el detalle.
+   *  Las sugerencias ("¿Le sumas algo?") salen al final, cuando el cliente toca Ordenar en el carrito. */
   agregar: (p: Producto, n?: number, extra?: Personalizacion | null) => void;
   abrirCarrito: () => void;
 }
@@ -24,28 +28,35 @@ const TiendaCtx = createContext<Ctx | null>(null);
 export function TiendaProvider({ children }: { children: ReactNode }) {
   const { datos, error, recargar } = useDatos(publico.productos, 120_000);
   const carrito = useCarrito();
+  const { sesion } = useSesion();
+  const ir = useNavigate();
+  const { pathname, search } = useLocation();
   const tienda = useMemo(() => (datos ? armarTienda(datos) : null), [datos]);
   const [viendo, setViendo] = useState<Producto | null>(null);
-  const [agregado, setAgregado] = useState<{ p: Producto; n: number; extra?: Personalizacion | null } | null>(null);
   const [cajon, setCajon] = useState(false);
 
   const agregar = useCallback((p: Producto, n = 1, extra?: Personalizacion | null) => {
+    if (!sesion) {
+      setViendo(null);
+      avisar('Entra a tu cuenta para armar tu pedido', 'info');
+      ir('/entrar', { state: { desde: pathname + search } });
+      return;
+    }
     if (extra === undefined && exigeEleccion(p)) { setViendo(p); return; }
     carrito.agregarLinea(p, n, extra);
     setViendo(null);
-    setAgregado({ p, n, extra });
-  }, [carrito]);
+    avisar(`${p.title} agregado a tu pedido`);
+  }, [carrito, sesion, ir, pathname, search]);
 
   const valor = useMemo<Ctx>(() => ({
     tienda, error, recargar: () => { recargar(); },
-    ver: setViendo, agregar, abrirCarrito: () => { setAgregado(null); setCajon(true); },
+    ver: setViendo, agregar, abrirCarrito: () => setCajon(true),
   }), [tienda, error, recargar, agregar]);
 
   return (
     <TiendaCtx.Provider value={valor}>
       {children}
       {viendo && <DetalleProducto key={viendo.id} p={viendo} cerrar={() => setViendo(null)} />}
-      {agregado && <Agregado p={agregado.p} n={agregado.n} extra={agregado.extra} cerrar={() => setAgregado(null)} />}
       {cajon && <CarritoLateral cerrar={() => setCajon(false)} />}
     </TiendaCtx.Provider>
   );

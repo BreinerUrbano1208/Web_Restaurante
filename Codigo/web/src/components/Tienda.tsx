@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import type { Eleccion, GrupoOpciones, Personalizacion, Producto } from '../api/types';
+import type { Eleccion, GrupoOpciones, Producto } from '../api/types';
 import { categoria } from '../lib/categoria';
 import { dinero } from '../lib/format';
 import { complementos, ETIQUETAS, ingredientes, sinTildes, type Etiqueta } from '../lib/tienda';
@@ -12,6 +12,7 @@ import { useTienda } from '../state/tienda';
 import { avisar } from './Avisos';
 import Icono, { type NombreIcono } from './Icono';
 import { Contador, Hoja, Imagen, Miniatura } from './ui';
+import { bloquearScroll } from '../lib/bloqueoScroll';
 
 const ICONO_ETIQUETA: Record<Etiqueta, NombreIcono> = { nuevo: 'estrella', cargado: 'fuego', compartir: 'personas' };
 
@@ -66,8 +67,7 @@ export function MiniTarjeta({ p }: { p: Producto }) {
       {n > 0 && simple
         ? <Contador valor={n} cambiar={(v) => carrito.poner(p, v)} />
         : <button className="agregar" aria-label={`Agregar ${p.title}`} onClick={() => {
-          if (exigeEleccion(p)) { agregar(p); return; }
-          carrito.agregarLinea(p, 1); avisar(`${p.title} agregado`);
+          agregar(p);
         }}><Icono n="mas" size={18} /></button>}
     </div>
   );
@@ -229,36 +229,6 @@ export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void
   );
 }
 
-/** "¡Agregado a tu pedido!": confirma lo que se agregó y ofrece seguir o pagar. */
-export function Agregado({ p, n, extra, cerrar }: { p: Producto; n: number; extra?: Personalizacion | null; cerrar: () => void }) {
-  const unidad = p.price + extraDe(extra);
-  const { tienda, abrirCarrito } = useTienda();
-  const carrito = useCarrito();
-  const ir = useNavigate();
-  const sugeridos = tienda ? complementos(tienda, new Set(carrito.lineas.map((l) => l.producto.id)), 3) : [];
-  return (
-    <Hoja titulo="¡Agregado a tu pedido!" icono="check" tono="ok" chica cerrar={cerrar}
-      pie={<>
-        <button className="btn btn-borde" onClick={abrirCarrito}><Icono n="carrito" size={18} /> Ver pedido</button>
-        <button className="btn btn-primario" style={{ flex: 1 }} onClick={() => { cerrar(); ir('/carrito'); }}>Ordenar · {dinero(carrito.total)}</button>
-      </>}>
-      <div className="agregado-producto">
-        <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
-        <div style={{ flex: 1, minWidth: 0 }}><strong>{p.title}</strong><div className="muted chico">{n} × {dinero(unidad)}</div><Frases c={extra} /></div>
-        <strong>{dinero(unidad * n)}</strong>
-      </div>
-      <div className="agregado-total"><span>Tu pedido lleva {carrito.unidades} {carrito.unidades === 1 ? 'producto' : 'productos'}</span><strong>{dinero(carrito.total)}</strong></div>
-      {sugeridos.length > 0 && (
-        <>
-          <h3 className="detalle-sub" style={{ marginTop: 18 }}>¿Le sumas algo?</h3>
-          <div className="pila" style={{ gap: 8 }}>{sugeridos.map((x) => <MiniTarjeta key={x.id} p={x} />)}</div>
-        </>
-      )}
-      <button className="btn btn-texto" style={{ marginTop: 10, width: '100%' }} onClick={cerrar}>Seguir pidiendo</button>
-    </Hoja>
-  );
-}
-
 /** Carrito que se desliza desde la derecha (en el celular sube desde abajo). */
 export function CarritoLateral({ cerrar }: { cerrar: () => void }) {
   const carrito = useCarrito();
@@ -269,9 +239,9 @@ export function CarritoLateral({ cerrar }: { cerrar: () => void }) {
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if (e.key === 'Escape') salir(); };
     document.addEventListener('keydown', f);
-    const antes = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', f); document.body.style.overflow = antes; };
+    return () => document.removeEventListener('keydown', f);
   });
+  useEffect(() => bloquearScroll(), []);
   const sugeridos = tienda ? complementos(tienda, new Set(carrito.lineas.map((l) => l.producto.id)), 4) : [];
 
   return createPortal(

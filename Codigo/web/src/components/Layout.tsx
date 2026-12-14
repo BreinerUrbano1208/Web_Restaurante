@@ -59,7 +59,7 @@ function NombreMarca({ nombre }: { nombre: string }) {
 export default function Layout() {
   const { sesion, rol, salir } = useSesion();
   const { negocio } = useNegocio();
-  const { unidades } = useCarrito();
+  const { unidades, vaciar } = useCarrito();
   const ir = useNavigate();
   const ubicacion = useLocation();
   const { pathname } = ubicacion;
@@ -71,8 +71,11 @@ export default function Layout() {
   // En la página de entrar solo va el nombre del restaurante: nada de menús que distraigan.
   const enEntrar = pathname === '/entrar';
   const esCliente = (!rol || rol === 'cliente') && !enEntrar;
+  // El carrito solo se muestra con la sesión iniciada; sin sesión: Inicio, Menú y Entrar.
+  const conCarrito = esCliente && !!sesion;
   // En el celular, si hay pocas secciones, van en una barra fija abajo (más fácil con el pulgar).
-  const abajoLista = esCliente ? [...enlaces, { a: '/carrito', texto: 'Carrito', icono: 'carrito' as NombreIcono }] : enlaces;
+  const abajoLista = conCarrito ? [...enlaces, { a: '/carrito', texto: 'Carrito', icono: 'carrito' as NombreIcono }]
+    : esCliente ? [...enlaces, { a: '/entrar', texto: 'Entrar', icono: 'usuario' as NombreIcono }] : enlaces;
   const abajo = !enEntrar && abajoLista.length >= 2 && abajoLista.length <= 5;
 
   return (
@@ -92,7 +95,7 @@ export default function Layout() {
           {enEntrar ? (
             <NavLink to="/menu" className="btn btn-borde"><Icono n="atras" size={18} /> Ver el menú</NavLink>
           ) : <div className="barra-derecha">
-            {esCliente && (
+            {conCarrito && (
               <button className="btn btn-coral carrito-btn" aria-label={`Carrito, ${unidades} productos`} onClick={abrirCarrito}>
                 <Icono n="carrito" size={18} /> <span>Carrito</span>{unidades > 0 && <span key={unidades} className="burbuja">{unidades}</span>}
               </button>
@@ -106,7 +109,7 @@ export default function Layout() {
                 <button className="btn-icono" aria-label="Salir" title="Salir" onClick={async () => {
                   // Este navegador deja de recibir los avisos de esta cuenta (máximo 1,5 s de espera).
                   await Promise.race([desactivarAvisos().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
-                  salir(); ir('/');
+                  vaciar(); salir(); ir('/');
                 }}><Icono n="salir" /></button>
               </>
             ) : (

@@ -8,6 +8,21 @@ const router = express.Router();
 const ACTIVOS = ['RECIBIDO', 'EN_PREPARACION', 'LISTO', 'EN_CAMINO'];
 
 const limiteCierre = limitador(8, 10 * 60 * 1000, 'Demasiados intentos de cierre. Espera unos minutos.');
+const limiteApertura = limitador(8, 10 * 60 * 1000, 'Demasiados intentos de apertura. Espera unos minutos.');
+const NOMBRE_ROL = { admin: 'Administrador', cajero: 'Cajero' };
+
+// Confirma la contraseña de quien hace la acción y devuelve su nombre (o null si la clave no es la suya).
+async function confirmarClave(req) {
+  const clave = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!clave) return null;
+  if (req.uid) {
+    const u = await pool.query('select nombre, password_hash from usuarios where id = $1', [req.uid]);
+    if (!u.rowCount || !(await bcrypt.compare(clave, u.rows[0].password_hash))) return null;
+    return u.rows[0].nombre || NOMBRE_ROL[req.rol] || req.rol;
+  }
+  const esperada = claveDe(req.rol);
+  return esperada && igual(clave, esperada) ? NOMBRE_ROL[req.rol] || req.rol : null;
+}
 
 // Resumen de una jornada: las ventas cuentan solo pedidos ENTREGADOS de esa jornada.
 async function resumenDe(db, jornadaId) {
@@ -42,9 +57,11 @@ const aJornada = (j, resumen) => ({
   openedAt: j.abierta_en.getTime(),
   closedAt: j.cerrada_en ? j.cerrada_en.getTime() : null,
   openedBy: j.abierta_por,
+  openedByName: j.abierta_por_nombre || null,
   openingCash: Number(j.caja_inicial || 0),
   note: j.nota || null,
   closedBy: j.cerrada_por,
+  closedByName: j.cerrada_por_nombre || null,
   ...resumen,
 });
 
@@ -55,13 +72,18 @@ router.get('/jornada/status', asyncH(async (req, res) => {
 }));
 
 // ---------- Cajero: abrir el sistema (empieza la jornada) ----------
-router.post('/jornada/open', cajeroAdmin, asyncH(async (req, res) => {
+// El día de la jornada lo pone el servidor (la fecha y hora en que se abre); no se elige.
+// Se confirma con la contraseña de quien abre, y queda guardado su nombre.
+router.post('/jornada/open', cajeroAdmin, limiteApertura, asyncH(async (req, res) => {
   try {
     const caja = Number(req.body?.openingCash ?? 0);
     if (!Number.isFinite(caja) || caja < 0 || caja > 100000000) return error(res, 400, 'El dinero inicial no es válido.');
     const nota = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : null;
+    const nombre = await confirmarClave(req);
+    if (!nombre) return error(res, 401, 'Contraseña incorrecta. La caja sigue cerrada.');
     const { rows } = await pool.query(
-      'insert into jornadas (abierta_por, caja_inicial, nota) values ($1, $2, $3) returning *', [req.rol, caja, nota || null]);
+      'insert into jornadas (abierta_por, abierta_por_nombre, caja_inicial, nota) values ($1, $2, $3, $4) returning *',
+      [req.rol, nombre, caja, nota || null]);
     res.status(201).json(aJornada(rows[0], await resumenDe(pool, rows[0].id)));
   } catch (e) {
     if (e.code === '23505') return error(res, 409, 'Ya hay una jornada abierta.');
@@ -79,17 +101,9 @@ router.get('/jornada/summary', cajeroAdmin, asyncH(async (req, res) => {
 // ---------- Cerrar la jornada (cierre de caja) ----------
 // Pide la contraseña de quien cierra (cajero o administrador) para evitar cierres por error.
 router.post('/jornada/close', cajeroAdmin, limiteCierre, asyncH(async (req, res) => {
-  const clave = typeof req.body?.password === 'string' ? req.body.password : '';
   // Se confirma con la contraseña de la cuenta de quien cierra (cajero o administrador).
-  let correcta = false;
-  if (clave && req.uid) {
-    const u = await pool.query('select password_hash from usuarios where id = $1', [req.uid]);
-    correcta = u.rowCount > 0 && (await bcrypt.compare(clave, u.rows[0].password_hash));
-  } else if (clave) {
-    const esperada = claveDe(req.rol);
-    correcta = !!esperada && igual(clave, esperada);
-  }
-  if (!correcta) return error(res, 401, 'Contraseña incorrecta. La jornada sigue abierta.');
+  const nombre = await confirmarClave(req);
+  if (!nombre) return error(res, 401, 'Contraseña incorrecta. La jornada sigue abierta.');
 
   const client = await pool.connect();
   try {
@@ -106,8 +120,8 @@ router.post('/jornada/close', cajeroAdmin, limiteCierre, asyncH(async (req, res)
       return error(res, 409, `Hay ${resumen.active} pedido(s) sin terminar. Entrégalos o cancélalos antes de cerrar.`);
     }
     const cerrada = await client.query(
-      'update jornadas set cerrada_en = now(), cerrada_por = $2, resumen = $3 where id = $1 returning *',
-      [id, req.rol === ROLES.ADMIN ? 'admin' : 'cajero', JSON.stringify(resumen)]);
+      'update jornadas set cerrada_en = now(), cerrada_por = $2, cerrada_por_nombre = $4, resumen = $3 where id = $1 returning *',
+      [id, req.rol === ROLES.ADMIN ? 'admin' : 'cajero', JSON.stringify(resumen), nombre]);
     await client.query('commit');
     res.json(aJornada(cerrada.rows[0], resumen));
   } catch (e) {

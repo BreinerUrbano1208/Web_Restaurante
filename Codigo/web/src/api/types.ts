@@ -135,8 +135,8 @@ export interface PanelSalon {
 }
 
 export interface Jornada {
-  id: number; open: boolean; openedAt: number; closedAt: number | null; openedBy: string;
-  openingCash: number; note: string | null; closedBy: string | null;
+  id: number; open: boolean; openedAt: number; closedAt: number | null; openedBy: string; openedByName: string | null;
+  openingCash: number; note: string | null; closedBy: string | null; closedByName: string | null;
   total: number; orders: number; cancelled: number; active: number; averageTicket: number;
   byMethod: { method: MetodoPago; orders: number; total: number }[];
 }
