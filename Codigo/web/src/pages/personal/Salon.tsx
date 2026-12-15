@@ -1,9 +1,14 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { admin, pedidos, salon } from '../../api/endpoints';
 import { avisar } from '../../components/Avisos';
+import GrupoMesa from '../../components/GrupoMesa';
 import Icono from '../../components/Icono';
+import PedidosFuera from '../../components/PedidosFuera';
+import TomarPedido from '../../components/TomarPedido';
 import { Aviso, EstadoBadge, Vacio } from '../../components/ui';
 import { dinero, hace } from '../../lib/format';
+import { agrupar } from '../../lib/mesas';
 import { useAccion, useAvisoNuevos, useDatos } from '../../lib/hooks';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
@@ -15,6 +20,9 @@ export default function Salon() {
   const miId = sesion?.user?.id ?? null;
   // Todas las mesas del local (no solo las asignadas), con su mesero.
   const todas = useDatos(admin.mesas, 6000);
+  // Para llevar y domicilios: los pedidos activos que no son de mesa.
+  const activos = useDatos(() => pedidos.activos(), 6000);
+  const [tomar, setTomar] = useState<'recoger' | 'domicilio' | null>(null);
   const ir = useNavigate();
   const { datos, error, cargando, recargar } = useDatos(salon.panel, 6000);
   const { ocupado, ejecutar } = useAccion();
@@ -43,6 +51,8 @@ export default function Salon() {
   const sirven = new Set(datos.toServe.map((s) => s.table));
   const listaMesas = todas.datos ?? datos.tables;
   const ocupadas = listaMesas.filter((t) => t.occupied).length;
+  // El servidor los manda del más viejo al más nuevo; aquí el que acaba de salir va primero.
+  const porServir = [...datos.toServe].reverse();
   const nada = !datos.calls.length && !datos.toServe.length;
 
   return (
@@ -89,19 +99,34 @@ export default function Salon() {
         <>
           <h2 className="titulo-seccion">Listos para servir <span className="cuenta">{datos.toServe.length}</span></h2>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-            {datos.toServe.map((s) => (
-              <div key={s.orderId} className="pedido">
+            {agrupar(porServir, (s) => String(s.table)).map((g) => (
+              <GrupoMesa key={g[0].orderId} mesa={g[0].table} cuantos={g.length} completa={!datos.coming.some((c) => c.table === g[0].table)}>{g.map((s) => {
+              const falta = datos.coming.filter((c) => c.table === s.table);
+              return (
+              <div key={s.orderId} className={`pedido ${s.added ? 'agregado' : ''}`}>
+                {s.added && <span className="sello-agregado"><Icono n="mas" size={14} /> Agregado a la mesa {s.table}</span>}
                 <div className="pedido-cabeza"><span className="pedido-num">Mesa {s.table}</span><span className="badge estado-LISTO">Listo {hace(s.minutes)}</span></div>
                 <ul className="items">{s.items.map((it, i) => <li key={i}><span className="cant">{it.quantity}×</span>{it.name}</li>)}</ul>
+                {falta.length > 0 && <div className="tambien-mesa"><span>Aún falta en cocina:</span><div>{falta.flatMap((c) => c.items).map((i) => `${i.quantity}× ${i.name}`).join(', ')}</div></div>}
                 <button className="btn btn-primario btn-siguiente" disabled={ocupado}
                   onClick={() => ejecutar(async () => { await pedidos.servido(s.orderId); await recargar(); avisar(`Mesa ${s.table} servida`); })}>
                   <Icono n="check" size={18} /> Ya lo serví
                 </button>
               </div>
+              );
+              })}</GrupoMesa>
             ))}
           </div>
         </>
       )}
+
+      {activos.error && !activos.datos && <Aviso>No pudimos cargar los pedidos para llevar y domicilios. {activos.error}</Aviso>}
+      <div className="fuera-grid">
+        {(['recoger', 'domicilio'] as const).map((t) => (
+          <PedidosFuera key={t} tipo={t} verPedidos={rol !== 'mesero'} nuevo={() => setTomar(t)}
+            lista={activos.datos?.filter((p) => p.type === t).sort((a, b) => a.createdAt - b.createdAt)} />
+        ))}
+      </div>
 
       {datos.coming.length > 0 && (
         <>
@@ -110,7 +135,7 @@ export default function Salon() {
             {datos.coming.map((s) => (
               <div key={s.orderId} className="alerta-fila">
                 <span className="ico"><Icono n="fuego" size={18} /></span>
-                <div className="info"><strong>Mesa {s.table}</strong><div className="muted chico">{s.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</div></div>
+                <div className="info"><strong>Mesa {s.table}</strong>{s.added && <span className="sello-agregado" style={{ marginLeft: 8 }}><Icono n="mas" size={13} /> Agregado</span>}<div className="muted chico">{s.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</div></div>
                 <EstadoBadge estado={s.status} />
               </div>
             ))}
@@ -157,6 +182,8 @@ export default function Salon() {
           </>
         );
       })()}
+
+      {tomar && <TomarPedido destino={{ tipo: tomar }} cerrar={() => setTomar(null)} listo={() => { setTomar(null); activos.recargar(); recargar(); }} />}
     </>
   );
 }

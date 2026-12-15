@@ -7,8 +7,28 @@
 
 const texto = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-/** Ingredientes según la descripción ("Pan, carne, queso y tocineta"). Igual que en la web. */
-const deDescripcion = (desc) => String(desc || '').split(/,|\by\b|\n/).map((x) => x.trim()).filter((x) => x.length > 1 && x.length < 40);
+/** Ingredientes clave según la descripción ("200gr de filete de pechuga" → "filete de pechuga"). Igual que en la web (lib/tienda.ts). */
+const CANTIDAD = /^(?:\d+(?:[.,]\d+)?\s*(?:kg|gr?s?|gramos?|ml|lb|libras?|oz|onzas?|und|unds?|unidades?|uds?|porci[oó]n(?:es)?|piezas?|x)?\.?\s*(?:de\s+)?|(?:porci[oó]n(?:es)?|media|medio|doble|triple|extra|un|una|unos|unas|dos|tres|entre)\s+(?:de\s+)?)/i;
+const CORTE = /\s+(?:a la|al|a lo|en|con|ba[ñn]ad[oa]s?|o|entre|tipo|estilo|para)\s+.*$/i;
+const GENERICOS = new Set(['proteína', 'proteina', 'proteínas', 'porción', 'porcion', 'acompañamiento', 'acompañamientos', 'ingredientes', 'combo']);
+const limpiarIngrediente = (x) => {
+  let s = String(x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  for (let i = 0; i < 4 && CANTIDAD.test(s); i++) s = s.replace(CANTIDAD, '').trim();
+  return s.replace(CORTE, '').replace(/[.;:]+$/, '').trim().split(' ').slice(0, 4).join(' ');
+};
+const deDescripcion = (desc) => {
+  const vistos = new Set();
+  const out = [];
+  for (const parte of String(desc || '').split(/,|\by\b|\n/)) {
+    const s = limpiarIngrediente(parte);
+    if (s.length < 2 || s.length > 30 || GENERICOS.has(s) || vistos.has(s)) continue;
+    vistos.add(s);
+    out.push(s);
+  }
+  return out;
+};
+// Como se partía antes (sin limpiar): se sigue aceptando para pedidos que ya estaban en un carrito.
+const deDescripcionAntes = (desc) => String(desc || '').split(/,|\by\b|\n/).map((x) => x.trim()).filter((x) => x.length > 1 && x.length < 40);
 
 /** Lo que el cliente puede quitar de un producto. */
 function quitables(prod) {
@@ -65,8 +85,9 @@ function validarOpciones(o) {
 /**
  * Revisa lo que eligió el cliente para un producto.
  * Devuelve { fallo } o { remove, choices, extra (pesos por unidad), clave }.
+ * notaBasta: el personal puede escribir una observación en vez de elegir lo obligatorio (ej. el sabor).
  */
-function revisarEleccion(prod, it) {
+function revisarEleccion(prod, it, { notaBasta = false } = {}) {
   const quitar = it?.remove === undefined || it?.remove === null ? [] : it.remove;
   const elegir = it?.choices === undefined || it?.choices === null ? [] : it.choices;
   if (!Array.isArray(quitar) || quitar.length > 15 || !Array.isArray(elegir) || elegir.length > 40) {
@@ -74,10 +95,13 @@ function revisarEleccion(prod, it) {
   }
 
   const permitidos = quitables(prod);
+  // Nombres viejos (sin limpiar) que pudieran venir de un carrito guardado antes del cambio.
+  const antes = prod.opciones && Array.isArray(prod.opciones.removable) ? [] : deDescripcionAntes(prod.descripcion);
   const remove = [];
   for (const q of quitar) {
     const t = texto(q, 40);
-    const real = permitidos.find((x) => x.toLowerCase() === t.toLowerCase());
+    const real = permitidos.find((x) => x.toLowerCase() === t.toLowerCase())
+      || antes.find((x) => x.toLowerCase() === t.toLowerCase());
     if (!real) return { fallo: `A ${prod.titulo} no se le puede quitar "${t}".` };
     if (!remove.includes(real)) remove.push(real);
   }
@@ -93,9 +117,10 @@ function revisarEleccion(prod, it) {
     choices.push({ group: g.name, option: op.name, price: op.price });
     extra += op.price;
   }
+  const conNota = notaBasta && !!texto(it?.note, 140);
   for (const g of grupos) {
     const n = choices.filter((x) => x.group === g.name).length;
-    if (n < g.min) return { fallo: g.min === 1 ? `Elige ${g.name.toLowerCase()} para ${prod.titulo}.` : `Elige al menos ${g.min} en "${g.name}" para ${prod.titulo}.` };
+    if (n < g.min && !conNota) return { fallo: g.min === 1 ? `Elige ${g.name.toLowerCase()} para ${prod.titulo}.` : `Elige al menos ${g.min} en "${g.name}" para ${prod.titulo}.` };
     if (n > g.max) return { fallo: `En "${g.name}" de ${prod.titulo} puedes elegir máximo ${g.max}.` };
   }
 
@@ -103,8 +128,11 @@ function revisarEleccion(prod, it) {
   remove.sort();
   const orden = (x) => grupos.findIndex((g) => g.name === x.group) * 100 + grupos.find((g) => g.name === x.group).options.findIndex((o) => o.name === x.option);
   choices.sort((a, b) => orden(a) - orden(b));
-  const clave = `${prod.id}|${remove.join(',')}|${choices.map((x) => `${x.group}:${x.option}`).join(',')}`;
-  return { remove, choices, extra, clave };
+  // Observaciones del cliente para este producto ("la carne bien asada"). Solo texto, máximo 140.
+  if (it?.note !== undefined && it?.note !== null && typeof it.note !== 'string') return { fallo: `La observación de ${prod.titulo} no es válida.` };
+  const note = texto(it?.note, 140);
+  const clave = `${prod.id}|${remove.join(',')}|${choices.map((x) => `${x.group}:${x.option}`).join(',')}|${note.toLowerCase()}`;
+  return { remove, choices, note, extra, clave };
 }
 
 module.exports = { validarOpciones, revisarEleccion, quitables };

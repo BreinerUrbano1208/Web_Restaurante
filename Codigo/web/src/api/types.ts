@@ -23,7 +23,7 @@ export interface Producto {
 
 export interface Eleccion { group: string; option: string; price: number }
 /** Lo que el cliente quitó o eligió en un producto. */
-export interface Personalizacion { remove: string[]; choices: Eleccion[] }
+export interface Personalizacion { remove: string[]; choices: Eleccion[]; note?: string }
 
 export interface Usuario {
   id: number;
@@ -49,7 +49,7 @@ export interface Sesion {
   user: Usuario | null;
 }
 
-export interface ItemPedido { productId: number; name: string; price: number; quantity: number; custom?: Personalizacion | null }
+export interface ItemPedido { productId: number; name: string; price: number; quantity: number; category?: string | null; custom?: Personalizacion | null }
 export interface Persona { name: string; role: Rol }
 
 export interface Repartidor { id: number; code: string; name: string; phone: string; active: boolean }
@@ -71,6 +71,8 @@ export interface Pedido {
   servedAt: number | null;
   tip: number;
   inc: number;
+  /** Lo que el cliente pagó por el domicilio junto con el pedido: entra a la caja, pero no es venta. */
+  deliveryFee?: number;
   /** Caja ya confirmó el pago. */
   paid: boolean;
   paidAt: number | null;
@@ -128,8 +130,8 @@ export interface CuentaMesa {
 export interface ItemSalon { name: string; quantity: number; imageUrl: string | null }
 export interface PanelSalon {
   calls: { id: number; table: number; type: 'mesero' | 'cuenta'; zone: string | null; minutes: number; total: number | null }[];
-  toServe: { orderId: number; table: number; zone: string | null; minutes: number; items: ItemSalon[] }[];
-  coming: { orderId: number; table: number; zone: string | null; status: Estado; minutes: number; items: ItemSalon[] }[];
+  toServe: { orderId: number; added?: boolean; table: number; zone: string | null; minutes: number; items: ItemSalon[] }[];
+  coming: { orderId: number; added?: boolean; table: number; zone: string | null; status: Estado; minutes: number; items: ItemSalon[] }[];
   tables: { number: number; zone: string | null; capacity: number; occupied: boolean }[];
   pickupAndDelivery: number;
 }
@@ -138,7 +140,9 @@ export interface Jornada {
   id: number; open: boolean; openedAt: number; closedAt: number | null; openedBy: string; openedByName: string | null;
   openingCash: number; note: string | null; closedBy: string | null; closedByName: string | null;
   total: number; orders: number; cancelled: number; active: number; averageTicket: number;
-  byMethod: { method: MetodoPago; orders: number; total: number }[];
+  /** Lo cobrado aparte de las ventas (total): propinas, impuesto y domicilios pagados por transferencia. */
+  tips?: number; inc?: number; deliveryFees?: number;
+  byMethod: { method: MetodoPago; orders: number; total: number; tips?: number; inc?: number; deliveryFees?: number }[];
 }
 
 export interface Alerta {

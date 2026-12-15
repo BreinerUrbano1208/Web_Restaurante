@@ -50,7 +50,7 @@ export default function Carrito() {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Sugerencias ("¿Le sumas algo?"): salen una sola vez, al tocar Ordenar.
-  const { tienda } = useTienda();
+  const { tienda, editar } = useTienda();
   const [sugeridos, setSugeridos] = useState<Producto[] | null>(null);
   const [yaSugerido, setYaSugerido] = useState(false);
 
@@ -95,7 +95,7 @@ export default function Carrito() {
         ...(tipo === 'domicilio' ? { address: direccion.trim(), neighborhood: barrio.trim(), location: ubicacion } : {}),
         items: carrito.lineas.map((l) => ({
           productId: l.producto.id, quantity: l.cantidad,
-          ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })) } : {}),
+          ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note ? { note: l.extra.note } : {}) } : {}),
         })),
       });
       await esperar(Math.max(0, 2300 - (Date.now() - inicio)));
@@ -171,7 +171,9 @@ export default function Carrito() {
                 return (
                   <div key={clave} className="linea-carrito">
                     <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
-                    <div className="info"><strong>{p.title}</strong><span className="muted">{dinero(precioLinea(l))} c/u</span><Frases c={l.extra} /></div>
+                    <div className="info"><strong>{p.title}</strong><span className="muted">{dinero(precioLinea(l))} c/u</span><Frases c={l.extra} />
+                      <button className="btn-editar" onClick={() => editar(l)} aria-label={`Editar ${p.title}`}><Icono n="editar" size={15} /> Editar</button>
+                    </div>
                     <Contador valor={cantidad} cambiar={(v) => { carrito.cambiarLinea(clave, v); if (!v) avisar(`Quitamos ${p.title}`, 'info'); }} />
                     <strong style={{ minWidth: 84, textAlign: 'right' }}>{dinero(precioLinea(l) * cantidad)}</strong>
                   </div>

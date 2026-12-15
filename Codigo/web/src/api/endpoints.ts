@@ -47,7 +47,10 @@ export const pedidos = {
     return api<Pedido[]>('GET', `/orders${s ? `?${s}` : ''}`);
   },
   cambiarEstado: (id: number, status: Estado) => api<Pedido>('PATCH', `/orders/${id}/status`, { status }),
-  despachar: (id: number, courier: string) => api<Pedido>('POST', `/orders/${id}/dispatch`, { courier }),
+  despachar: (id: number, d: {
+    courier: string; phone: string;
+    collect: 'cliente' | 'domiciliario'; paymentMethod?: MetodoPago; deliveryFee?: number;
+  }) => api<Pedido>('POST', `/orders/${id}/dispatch`, d),
   servido: (id: number) => api<Pedido>('POST', `/orders/${id}/served`),
   cancelar: (id: number, reason: string) => api<Pedido>('POST', `/orders/${id}/cancel`, { reason }),
   cambiarMesa: (id: number, tableNumber: number) => api<Pedido>('PATCH', `/orders/${id}/table`, { tableNumber }),
@@ -67,6 +70,11 @@ export const salon = {
   misLlamados: (table: number) => api<{ id: number; type: string }[]>('GET', `/table-calls?table=${table}`),
   cuenta: (n: number) => api<CuentaMesa>('GET', `/tables/${n}/account`),
   pedirEnMesa: (n: number, items: ItemNuevo[], note: string) => api<Pedido>('POST', `/tables/${n}/orders`, { items, note }),
+  /** El personal toma un pedido para llevar o a domicilio. */
+  pedirFuera: (d: {
+    type: 'recoger' | 'domicilio'; customerName: string; phone: string; address?: string; neighborhood?: string;
+    paymentMethod: MetodoPago; note: string; items: ItemNuevo[];
+  }) => api<Pedido>('POST', '/salon/orders', d),
   facturar: (n: number, paymentMethod: MetodoPago, tip: number) =>
     api<{ billed: number; subtotal: number; inc: number; tip: number; total: number; paymentMethod: MetodoPago }>(
       'POST', `/tables/${n}/bill`, { paymentMethod, tip }),
@@ -121,7 +129,7 @@ export const admin = {
   negocio: () => api<NegocioAdmin>('GET', '/admin/business'),
   guardarNegocio: (d: Partial<NegocioAdmin>) => api<NegocioAdmin>('PUT', '/admin/business', d),
   alertas: () => api<Alerta[]>('GET', '/admin/alerts'),
-  jornadas: () => api<Jornada[]>('GET', '/admin/jornadas'),
-  pedidosDeJornada: (id: number) => api<Pick<Pedido, 'id' | 'customerName' | 'type' | 'tableNumber' | 'status' | 'paymentMethod' | 'total' | 'createdAt'>[]>(
-    'GET', `/admin/jornadas/${id}/orders`),
+  /** Todas las jornadas, la abierta primero. */
+  jornadas: () => api<Jornada[]>('GET', '/admin/jornadas?open=1&limit=200'),
+  pedidosDeJornada: (id: number) => api<Pedido[]>('GET', `/admin/jornadas/${id}/detail`),
 };

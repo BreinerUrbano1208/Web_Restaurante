@@ -23,6 +23,9 @@ export function categoria(nombre: string | null | undefined): { tono: number; ic
   return { tono: h % 8, icono: 'estrella' };
 }
 
+/** Cualquier bebida (jugos, gaseosas, cervezas…): en cocina se muestra en pequeño. */
+export const esBebida = (cat: string | null | undefined) => categoria(cat).icono === 'bebida';
+
 /** Orden del menú: todo igual que llega, excepto las adiciones (y extras), que van al final. */
 export function ordenCategorias(a: string, b: string) {
   const fin = (n: string) => (/adici|extra/.test(sinTildes(n)) ? 1 : 0);

@@ -12,8 +12,28 @@ const esBebida = (p: Producto) => /bebid/.test(sinTildes(p.category));
 export const esPlato = (p: Producto) => !esAdicion(p) && !esBebida(p);
 
 /** Cuántos ingredientes trae, según la descripción ("Pan, salsas, queso…"). */
-export const ingredientes = (p: Producto) =>
-  (p.description ?? '').split(/,|\by\b|\n/).map((x) => x.trim()).filter((x) => x.length > 1 && x.length < 40);
+// Ingredientes clave según la descripción: "200gr de filete de pechuga" → "filete de pechuga",
+// "Porción de papa" → "papa", "6 alitas bañadas en salsa BBQ" → "alitas". Igual que en el servidor (lib/opciones.js).
+const CANTIDAD = /^(?:\d+(?:[.,]\d+)?\s*(?:kg|gr?s?|gramos?|ml|lb|libras?|oz|onzas?|und|unds?|unidades?|uds?|porci[oó]n(?:es)?|piezas?|x)?\.?\s*(?:de\s+)?|(?:porci[oó]n(?:es)?|media|medio|doble|triple|extra|un|una|unos|unas|dos|tres|entre)\s+(?:de\s+)?)/i;
+const CORTE = /\s+(?:a la|al|a lo|en|con|ba[ñn]ad[oa]s?|o|entre|tipo|estilo|para)\s+.*$/i;
+const GENERICOS = new Set(['proteína', 'proteina', 'proteínas', 'porción', 'porcion', 'acompañamiento', 'acompañamientos', 'ingredientes', 'combo']);
+export const limpiarIngrediente = (x: string) => {
+  let s = String(x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  for (let i = 0; i < 4 && CANTIDAD.test(s); i++) s = s.replace(CANTIDAD, '').trim();
+  return s.replace(CORTE, '').replace(/[.;:]+$/, '').trim().split(' ').slice(0, 4).join(' ');
+};
+const deDescripcion = (desc?: string | null) => {
+  const vistos = new Set();
+  const out = [];
+  for (const parte of String(desc || '').split(/,|\by\b|\n/)) {
+    const s = limpiarIngrediente(parte);
+    if (s.length < 2 || s.length > 30 || GENERICOS.has(s) || vistos.has(s)) continue;
+    vistos.add(s);
+    out.push(s);
+  }
+  return out;
+};
+export const ingredientes = (p: Pick<Producto, 'description'>) => deDescripcion(p.description);
 
 export type Etiqueta = 'nuevo' | 'cargado' | 'compartir';
 export const ETIQUETAS: Record<Etiqueta, string> = { nuevo: 'Nuevo', cargado: 'Bien cargado', compartir: 'Para compartir' };

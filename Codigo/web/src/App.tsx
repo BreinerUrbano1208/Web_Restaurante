@@ -4,6 +4,7 @@ import type { Rol } from './api/types';
 import { AvisosProvider } from './components/Avisos';
 import Layout from './components/Layout';
 import Historial from './pages/admin/Historial';
+import JornadaDetalle from './pages/admin/JornadaDetalle';
 import Mesas from './pages/admin/Mesas';
 import Negocio from './pages/admin/Negocio';
 import Panel from './pages/admin/Panel';
@@ -76,6 +77,7 @@ export default function App() {
                 <Route path="admin/personal" element={<Solo roles={ADMIN}><Personal /></Solo>} />
                 <Route path="admin/repartidores" element={<Solo roles={ADMIN}><Repartidores /></Solo>} />
                 <Route path="admin/historial" element={<Solo roles={ADMIN}><Historial /></Solo>} />
+                <Route path="admin/historial/:id" element={<Solo roles={ADMIN}><JornadaDetalle /></Solo>} />
                 <Route path="admin/negocio" element={<Solo roles={ADMIN}><Negocio /></Solo>} />
                 <Route path="*" element={<Arranque />} />
               </Route>

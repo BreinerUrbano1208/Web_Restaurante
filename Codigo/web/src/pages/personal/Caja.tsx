@@ -5,15 +5,14 @@ import type { Jornada, MetodoPago } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
 import { Aviso, Campo, CampoDinero, Cargando, Clave, Hoja } from '../../components/ui';
-import { dinero, fecha, hora, PAGO } from '../../lib/format';
+import { cuentasDe } from '../../lib/caja';
+import { dinero, diaLargo, fecha, hora, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
 
-// El día de la jornada no se elige: es el día en que se abre (lo pone el servidor al guardarla).
-const diaLargo = (d: Date | number) => new Date(d).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const ROL: Record<string, string> = { cajero: 'Cajero', admin: 'Administrador' };
-const quienAbrio = (j: Jornada) => {
+export const quienAbrio = (j: Jornada) => {
   const rol = ROL[j.openedBy] ?? j.openedBy;
   return j.openedByName && j.openedByName !== rol ? `${j.openedByName} (${rol.toLowerCase()})` : rol;
 };
@@ -29,12 +28,14 @@ const ICONO_PAGO: Record<MetodoPago, NombreIcono> = { EFECTIVO: 'billete', TARJE
 
 export function ResumenJornada({ j }: { j: Jornada }) {
   const max = Math.max(1, ...(j.byMethod ?? []).map((m) => m.total));
+  const { propinas, impuesto, domicilios, total: totalCaja, enEfectivo } = cuentasDe(j);
   return (
     <>
       <div className="stats">
         <div className="stat"><span>Ventas</span><strong>{dinero(j.total)}</strong></div>
+        <div className="stat"><span>Propinas</span><strong>{dinero(propinas)}</strong></div>
         <div className="stat"><span>Pedidos entregados</span><strong>{j.orders}</strong></div>
-        <div className="stat"><span>Ticket promedio</span><strong>{dinero(j.averageTicket)}</strong></div>
+        <div className="stat"><span>Promedio por pedido</span><strong>{dinero(j.averageTicket)}</strong></div>
         <div className="stat"><span>Cancelados</span><strong>{j.cancelled}</strong></div>
       </div>
       <div className="tarjeta-blanca pila" style={{ borderRadius: 22 }}>
@@ -48,7 +49,15 @@ export function ResumenJornada({ j }: { j: Jornada }) {
             </div>
           </div>
         ))}
-        <div className="linea muted chico"><span>Caja inicial</span><span>{dinero(j.openingCash)}</span></div>
+        <div className="caja-suma">
+          <div className="linea"><span>Ventas (todos los pagos)</span><span>{dinero(j.total)}</span></div>
+          <div className="linea"><span>Propinas</span><span>{dinero(propinas)}</span></div>
+          <div className="linea"><span>Domicilios pagados por transferencia</span><span>{dinero(domicilios)}</span></div>
+          {impuesto > 0 && <div className="linea"><span>Impuesto al consumo</span><span>{dinero(impuesto)}</span></div>}
+          <div className="linea"><span>Base de caja</span><span>{dinero(j.openingCash)}</span></div>
+          <div className="linea caja-total"><strong>Total</strong><strong>{dinero(totalCaja)}</strong></div>
+          <div className="linea muted chico"><span>De ese total, en efectivo</span><span>{dinero(enEfectivo)}</span></div>
+        </div>
       </div>
     </>
   );

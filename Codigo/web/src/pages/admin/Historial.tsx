@@ -1,25 +1,74 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { admin, pedidos } from '../../api/endpoints';
 import type { Jornada } from '../../api/types';
-import { Aviso, Campo, Cargando, Encabezado, EstadoBadge, Hoja, Vacio } from '../../components/ui';
-import Frases from '../../components/Frases';
-import { dinero, dondeEs, fecha, PAGO } from '../../lib/format';
+import Icono from '../../components/Icono';
+import TablaPedidos from '../../components/TablaPedidos';
+import { Aviso, Campo, Cargando, Encabezado, Vacio } from '../../components/ui';
+import { cuentasDe } from '../../lib/caja';
+import { diaLargo, dinero, fecha, hora, PAGO } from '../../lib/format';
 import { useDatos } from '../../lib/hooks';
-import { ResumenJornada } from '../personal/Caja';
+import { quienAbrio } from '../personal/Caja';
 
-// Historial de pedidos y cierres de caja (solo administrador).
+// Historial del administrador: primero las jornadas (la abierta arriba) y, al entrar en una, todo lo que se vendió.
 export default function Historial() {
-  const [vista, setVista] = useState<'pedidos' | 'jornadas'>('pedidos');
+  const [vista, setVista] = useState<'jornadas' | 'pedidos'>('jornadas');
   return (
     <>
       <Encabezado titulo="Historial">
         <div className="segmentos">
-          <button className={vista === 'pedidos' ? 'sel' : ''} onClick={() => setVista('pedidos')}>Pedidos</button>
-          <button className={vista === 'jornadas' ? 'sel' : ''} onClick={() => setVista('jornadas')}>Cierres de caja</button>
+          <button className={vista === 'jornadas' ? 'sel' : ''} onClick={() => setVista('jornadas')}>Jornadas</button>
+          <button className={vista === 'pedidos' ? 'sel' : ''} onClick={() => setVista('pedidos')}>Buscar pedidos</button>
         </div>
       </Encabezado>
-      {vista === 'pedidos' ? <HistorialPedidos /> : <HistorialJornadas />}
+      {vista === 'jornadas' ? <HistorialJornadas /> : <HistorialPedidos />}
     </>
+  );
+}
+
+function HistorialJornadas() {
+  const { datos, error, cargando } = useDatos(admin.jornadas, 15_000);
+  return (
+    <>
+      {error && <Aviso>{error}</Aviso>}
+      {cargando && !datos ? <Cargando /> : !datos ? null : !datos.length ? <Vacio icono="historial">Aún no hay jornadas. Aparecen aquí desde que se abre la caja.</Vacio> : (
+        <div className="jornadas">{datos.map((j) => <TarjetaJornada key={j.id} j={j} />)}</div>
+      )}
+    </>
+  );
+}
+
+function TarjetaJornada({ j }: { j: Jornada }) {
+  const c = cuentasDe(j);
+  const hoy = new Date(j.openedAt).toDateString() === new Date().toDateString();
+  const otroDia = j.closedAt && new Date(j.closedAt).toDateString() !== new Date(j.openedAt).toDateString();
+  return (
+    <Link to={`/admin/historial/${j.id}`} className={`jornada ${j.open ? 'abierta' : ''}`}>
+      <div className="jornada-cabeza">
+        <div>
+          <h2>{hoy ? 'Hoy, ' : ''}{diaLargo(j.openedAt)}</h2>
+          <p className="muted chico">{hora(j.openedAt)} – {j.closedAt ? (otroDia ? fecha(j.closedAt) : hora(j.closedAt)) : 'sigue abierta'}</p>
+        </div>
+        <span className={`punto ${j.open ? 'abierto' : 'cerrado'}`}>{j.open ? 'Abierta' : 'Cerrada'}</span>
+      </div>
+      <div className="jornada-quien">
+        <span><Icono n="llave" size={15} /> Abrió <b>{quienAbrio(j)}</b></span>
+        {!j.open && <span><Icono n="check" size={15} /> Cerró <b>{j.closedByName ?? j.closedBy ?? '—'}</b></span>}
+        <span><Icono n="bolsa" size={15} /> <b>{j.orders ?? 0}</b> pedidos entregados</span>
+      </div>
+      <p className="jornada-nota"><Icono n="nota" size={15} /> {j.note || <span className="muted">Sin observaciones</span>}</p>
+      <div className="jornada-cuentas">
+        {(j.byMethod ?? []).map((m) => <div key={m.method}><span>{PAGO[m.method]}</span><b>{dinero(m.total)}</b></div>)}
+        <div><span>Propinas</span><b>{dinero(c.propinas)}</b></div>
+        <div><span>Domicilios</span><b>{dinero(c.domicilios)}</b></div>
+        {c.impuesto > 0 && <div><span>Impuesto</span><b>{dinero(c.impuesto)}</b></div>}
+        <div><span>Base de caja</span><b>{dinero(c.base)}</b></div>
+      </div>
+      <div className="jornada-total">
+        <span>{j.open ? 'Total hasta ahora' : 'Total al cerrar'}</span><strong>{dinero(c.total)}</strong>
+        <span className="jornada-ver">Ver lo vendido <Icono n="chevron" size={16} /></span>
+      </div>
+    </Link>
   );
 }
 
@@ -47,80 +96,9 @@ function HistorialPedidos() {
       {cargando && !datos ? <Cargando /> : !datos?.length ? <Vacio>No hay pedidos con esos filtros.</Vacio> : (
         <>
           <p className="muted">{datos.length} pedidos · vendido {dinero(total)}</p>
-          <div className="tabla-envoltura">
-            <table>
-              <thead><tr><th>#</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th>Productos</th><th>Pago</th><th>Atendió</th><th>Estado</th><th className="num">Total</th></tr></thead>
-              <tbody>
-                {datos.map((p) => (
-                  <tr key={p.id}>
-                    <td>{p.id}</td><td>{fecha(p.createdAt)}</td>
-                    <td>{p.customerName}<div className="muted chico">{p.phone}</div></td>
-                    <td>{dondeEs(p)}</td>
-                    <td className="chico">{p.items.map((i, k) => <div key={k}>{i.quantity}× {i.name}<Frases c={i.custom} /></div>)}</td>
-                    <td>{PAGO[p.paymentMethod]}</td>
-                    <td className="chico">
-                      {p.takenBy && <div>Tomó: {p.takenBy.name}</div>}
-                      {p.waiter && p.waiter !== p.takenBy?.name && <div>Mesero: {p.waiter}</div>}
-                      {p.paidBy && <div>Cobró: {p.paidBy.name}</div>}
-                      {!p.takenBy && !p.waiter && !p.paidBy && <span className="muted">—</span>}
-                    </td>
-                    <td><EstadoBadge estado={p.status} /></td>
-                    <td className="num">{dinero(p.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TablaPedidos lista={datos} />
         </>
       )}
     </>
-  );
-}
-
-function HistorialJornadas() {
-  const { datos, error, cargando } = useDatos(admin.jornadas);
-  const [ver, setVer] = useState<Jornada | null>(null);
-  return (
-    <>
-      {error && <Aviso>{error}</Aviso>}
-      {cargando && !datos ? <Cargando /> : !datos?.length ? <Vacio>Aún no hay jornadas cerradas.</Vacio> : (
-        <div className="tabla-envoltura">
-          <table>
-            <thead><tr><th>Abrió</th><th>Cerró</th><th>Por</th><th className="num">Pedidos</th><th className="num">Ventas</th><th></th></tr></thead>
-            <tbody>
-              {datos.map((j) => (
-                <tr key={j.id}>
-                  <td>{fecha(j.openedAt)}</td><td>{j.closedAt ? fecha(j.closedAt) : '—'}</td><td>{j.closedByName ?? j.closedBy ?? '—'}</td>
-                  <td className="num">{j.orders ?? 0}</td><td className="num">{dinero(j.total ?? 0)}</td>
-                  <td><button className="btn btn-suave btn-chico" onClick={() => setVer(j)}>Ver</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {ver && (
-        <Hoja titulo={`Jornada del ${fecha(ver.openedAt)}`} icono="historial" cerrar={() => setVer(null)}>
-          <ResumenJornada j={ver} />
-          <PedidosJornada id={ver.id} />
-        </Hoja>
-      )}
-    </>
-  );
-}
-
-function PedidosJornada({ id }: { id: number }) {
-  const { datos } = useDatos(() => admin.pedidosDeJornada(id), 0, [id]);
-  if (!datos) return <Cargando />;
-  return (
-    <div className="pila" style={{ marginTop: 16 }}>
-      <h3>Pedidos ({datos.length})</h3>
-      {datos.map((p) => (
-        <div key={p.id} className="linea chico">
-          <span>#{p.id} · {p.customerName} · {dondeEs(p)}</span>
-          <span><EstadoBadge estado={p.status} /> {dinero(p.total)}</span>
-        </div>
-      ))}
-    </div>
   );
 }

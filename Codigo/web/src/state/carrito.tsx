@@ -18,6 +18,8 @@ interface Ctx {
   poner: (p: Producto, cantidad: number) => void;
   /** Suma unidades de una versión (con o sin personalización). */
   agregarLinea: (p: Producto, cantidad: number, extra?: Personalizacion | null) => void;
+  /** Cambia lo que lleva una línea (editar): queda en el mismo lugar; si queda igual a otra, se juntan. */
+  reemplazarLinea: (clave: string, p: Producto, cantidad: number, extra?: Personalizacion | null) => void;
   /** Cambia la cantidad de una línea por su clave. */
   cambiarLinea: (clave: string, cantidad: number) => void;
   vaciar: () => void;
@@ -50,8 +52,24 @@ export function CarritoProvider({ children }: { children: ReactNode }) {
       copia[i] = { ...copia[i], producto: p, cantidad: n };
       return copia;
     });
+    const reemplazarLinea = (clave: string, p: Producto, cantidad: number, extra?: Personalizacion | null) => setLineas((ls) => {
+      const i = ls.findIndex((l) => claveLinea(l) === clave);
+      const e = vacia(extra) ? null : extra!;
+      const nueva: Linea = { producto: p, cantidad: Math.min(Math.max(cantidad, 1), 99), extra: e };
+      if (i < 0) return [...ls, nueva];
+      const otra = ls.findIndex((l, k) => k !== i && claveLinea(l) === claveLinea(nueva));
+      if (otra >= 0) {
+        const copia = [...ls];
+        copia[otra] = { ...copia[otra], cantidad: Math.min(99, copia[otra].cantidad + nueva.cantidad) };
+        return copia.filter((_, k) => k !== i);
+      }
+      const copia = [...ls];
+      copia[i] = nueva;
+      return copia;
+    });
     return {
       lineas,
+      reemplazarLinea,
       cantidadDe: (id) => lineas.filter((l) => l.producto.id === id).reduce((s, l) => s + l.cantidad, 0),
       soloSimpleDe: (id) => lineas.every((l) => l.producto.id !== id || vacia(l.extra)),
       poner: (p, cantidad) => setLineas((ls) => {

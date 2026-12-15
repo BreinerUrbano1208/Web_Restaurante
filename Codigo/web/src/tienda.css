@@ -531,3 +531,26 @@
   background: var(--coral); border: 3px solid #fff; box-shadow: 0 6px 14px rgb(0 0 0 / 28%); animation: caerPin .45s var(--resorte) both; }
 .pin-mapa span::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #fff; }
 @keyframes caerPin { from { transform: translateY(-18px) rotate(-45deg); opacity: 0; } to { transform: rotate(-45deg); opacity: 1; } }
+
+/* ---------- Editar un producto que ya está en el pedido ---------- */
+.btn-editar { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 5px 11px; border-radius: 99px; border: 1.5px solid var(--linea); background: var(--superficie);
+  color: var(--marca-tinta); font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; transition: background .2s, border-color .2s, transform .2s var(--resorte); }
+.btn-editar:hover { background: var(--marca-suave); border-color: var(--marca); transform: translateY(-1px); }
+.btn-editar:active { transform: scale(.96); }
+.linea-acciones { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.linea-acciones .btn-editar { margin-top: 0; }
+/* El contador de cantidad nunca se sale de la pantalla: el botón es el que se ajusta. */
+.hoja-pie .contador { flex-shrink: 0; }
+.hoja-pie .btn-grande { min-width: 0; }
+.hoja-pie .btn-grande > :not(svg) { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 380px) {
+  .hoja-pie .btn-grande { padding-inline: 14px; font-size: .95rem; gap: 6px; }
+  .hoja-pie .btn-grande > svg { display: none; }
+  .hoja-pie .contador.grande button { width: 36px; }
+}
+/* Observaciones del producto (nota para la cocina) */
+.observaciones textarea { width: 100%; resize: vertical; min-height: 64px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--linea); background: var(--superficie); color: inherit; font: inherit; line-height: 1.45; }
+.observaciones textarea:focus-visible { outline: 2px solid var(--marca); outline-offset: 1px; border-color: transparent; }
+.observaciones label { cursor: pointer; }
+.obs-cuenta { display: block; margin-top: 4px; text-align: right; }
+.frases .frase-nota { flex-basis: 100%; min-width: 0; max-width: 100%; overflow-wrap: anywhere; border-radius: 10px; font-weight: 600; font-style: italic; white-space: normal; background: var(--alerta-suave); color: var(--alerta); }

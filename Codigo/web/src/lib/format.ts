@@ -28,12 +28,18 @@ export const hora = (ms: number) =>
 export const fecha = (ms: number) =>
   new Date(ms).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
 
+export const diaLargo = (d: Date | number) =>
+  new Date(d).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
 export const minutosDesde = (ms: number) => Math.max(0, Math.round((Date.now() - ms) / 60000));
 
 export const hace = (min: number) => (min < 1 ? 'ahora' : min < 60 ? `hace ${min} min` : `hace ${Math.floor(min / 60)} h ${min % 60} min`);
 
 export const dondeEs = (p: { type: TipoPedido; tableNumber: number | null }) =>
   p.type === 'mesa' ? `Mesa ${p.tableNumber}` : TIPO[p.type];
+
+/** Número de pedido con 5 cifras, igual en todas las pantallas: 29 → "#00029". */
+export const numPedido = (id: number | string) => `#${String(id).padStart(5, '0')}`;
 
 export const hoyISO = () => {
   const d = new Date();

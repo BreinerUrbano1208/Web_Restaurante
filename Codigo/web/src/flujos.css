@@ -4,7 +4,7 @@
    ============================================================ */
 
 /* ---------- Ventana emergente (Hoja) ---------- */
-.hoja-fondo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px;
+.hoja-fondo { position: fixed; inset: 0; z-index: 75; display: grid; place-items: center; padding: 20px;
   background: rgb(20 22 33 / 38%); backdrop-filter: blur(6px) saturate(1.1); animation: fondo-in .25s ease-out both; }
 .hoja-fondo.sale { animation: fondo-out .2s ease-in both; }
 @keyframes fondo-in { from { opacity: 0; backdrop-filter: blur(0); } }
@@ -245,6 +245,42 @@
 .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
 .leyenda i { width: 12px; height: 12px; border-radius: 4px; }
 
+/* ---------- Pedidos juntos de una mesa y productos agregados ---------- */
+.grupo-mesa { grid-column: 1 / -1; border: 2px solid var(--linea-2); border-radius: 22px; padding: 10px; }
+@media (min-width: 760px) { .grid > .grupo-mesa { grid-column: span 2; } }
+.grupo-mesa-cabeza { display: flex; align-items: center; gap: 8px; padding: 2px 6px 10px; }
+.grupo-mesa-cabeza strong { flex: none; white-space: nowrap; font-family: var(--display); font-size: 1.3rem; }
+.grupo-mesa-cabeza span { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--tinta-2); font-size: .82rem; font-weight: 600; }
+.grupo-mesa-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 10px; align-items: start; }
+.grupo-mesa { transition: background-color .4s ease, border-color .4s ease; }
+.grupo-mesa.completa { background: var(--ok-suave); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.grupo-mesa.completa .grupo-mesa-cabeza, .grupo-mesa.completa .grupo-mesa-cabeza span { color: var(--ok); }
+.grupo-mesa.completa .pedido.agregado { outline: 0; }
+.grupo-mesa-pie { margin-top: 10px; }
+.grupo-mesa-lista .pedido + .pedido { margin-top: 0; }
+.columna .pedido + .grupo-mesa, .columna .grupo-mesa + .pedido, .columna .grupo-mesa + .grupo-mesa { margin-top: 12px; }
+.pedido.agregado { outline: 2px solid var(--coral); outline-offset: -1px; }
+.sello-agregado { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 4px 11px; border-radius: 99px; background: var(--coral-suave); color: var(--coral-tinta); font-size: .82rem; font-weight: 800; }
+.tambien-mesa { padding: 9px 12px; border-radius: 12px; border: 1px dashed var(--linea-2); font-size: .86rem; color: var(--tinta-2); }
+.tambien-mesa > span { display: block; font-weight: 700; margin-bottom: 2px; }
+.tambien-mesa b { color: var(--tinta); }
+
+/* ---------- Bebidas en cocina: en pequeño ---------- */
+.pedido-bebidas { padding: 10px 12px; gap: 6px; }
+.bebidas-cabeza { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: .84rem; }
+.bebidas-cabeza strong { font-family: var(--display); font-size: 1.15rem; }
+/* El número va en su propia línea, debajo de la mesa. */
+.bebidas-cabeza .muted { order: 1; flex-basis: 100%; font-weight: 600; }
+.bebidas-cabeza > svg, .bebidas-junto > svg { color: var(--t5-tinta); flex-shrink: 0; }
+.bebidas-cabeza .sello-agregado { margin-left: auto; padding: 2px 8px; font-size: .72rem; }
+.bebidas-fila { display: flex; align-items: center; gap: 10px; }
+.bebidas-lista { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; font-size: .88rem; line-height: 1.4; color: var(--tinta-2); }
+.bebidas-lista b { color: var(--tinta); }
+.bebidas-fila .btn { width: auto; min-height: 40px; padding: 0 14px; font-size: .84rem; flex-shrink: 0; }
+.bebidas-nota { font-size: .82rem; }
+.bebidas-junto { display: flex; gap: 8px; padding: 0 12px; }
+.bebidas-junto > svg { margin-top: 2px; }
+
 /* ---------- Agregar productos a la mesa ---------- */
 .fila-producto { display: flex; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--linea); }
 .fila-producto .info { flex: 1; min-width: 0; }
@@ -254,6 +290,27 @@
 .chips-propina button { flex: 1; min-width: 70px; border: 0; padding: 10px; border-radius: 14px; background: var(--hundido); font-weight: 700; cursor: pointer; color: var(--tinta-2); transition: all .2s var(--salida); }
 .chips-propina button small { display: block; font-weight: 600; font-size: .75rem; opacity: .8; }
 .chips-propina button.sel { background: var(--marca); color: var(--sobre-marca); transform: translateY(-2px); }
+.propina { margin-top: 8px; border-radius: 16px; background: var(--hundido); overflow: hidden; }
+.propina-actual, .propina-lista > button { width: 100%; min-height: 50px; display: grid; grid-template-columns: 1fr auto 18px; align-items: center; gap: 12px; padding: 10px 16px; border: 0; background: transparent; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+.propina-actual span, .propina-lista > button span { color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.propina-actual:focus-visible, .propina-lista > button:focus-visible { outline-offset: -3px; border-radius: 16px; }
+.propina-actual > svg { justify-self: center; color: var(--tinta-2); opacity: .7; transition: transform .52s cubic-bezier(.45, .05, .25, 1), opacity .3s ease; }
+.propina-actual:hover > svg, .propina.abierta .propina-actual > svg { opacity: 1; }
+.propina.abierta .propina-actual > svg { transform: rotate(180deg); }
+.propina-pliegue { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .52s cubic-bezier(.45, .05, .25, 1), opacity .42s ease; }
+.propina.abierta .propina-pliegue { grid-template-rows: 1fr; opacity: 1; }
+.propina-lista { min-height: 0; overflow: hidden; padding-inline: 6px; }
+.propina-lista > button:last-child { margin-bottom: 6px; }
+.propina-lista > button { min-height: 46px; padding-inline: 10px; border-radius: 12px; transition: background-color .18s ease; }
+.propina .propina-lista > button.sel { background: var(--marca-suave); color: var(--marca-tinta); }
+.propina .propina-lista > button.sel span { color: inherit; }
+@media (hover: hover) { .propina-lista > button:not(.sel):hover { background: var(--superficie); } }
+/* La ventana de cobro se ancla arriba (no al centro): al desplegar la propina crece solo hacia abajo, sin saltar. */
+@media (min-width: 641px) {
+  .hoja-fondo:has(.propina) { place-items: start center; padding-top: max(20px, calc((100vh - 730px) / 2)); }
+  .hoja:has(.propina) { max-height: min(calc(100vh - 40px), 820px); }
+  .hoja:has(.propina) .hoja-cuerpo { scrollbar-width: thin; scrollbar-gutter: stable; }
+}
 .gran-total { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 18px; border-radius: 18px; background: var(--hundido); }
 .gran-total strong { font-family: var(--display); font-size: 1.8rem; letter-spacing: -.03em; }
 
@@ -351,3 +408,66 @@
 .producto:hover .plato.con-comida svg.comida { transform: scale(1.07) rotate(-4deg); }
 .detalle-plato.con-comida svg.comida { height: 78%; }
 @media (prefers-color-scheme: dark) { .plato.con-comida::after { opacity: .18; } }
+
+/* ---------- Salón: para llevar y domicilios ---------- */
+.fuera-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; margin-top: 28px; }
+.fuera { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 22px; background: var(--superficie); box-shadow: var(--sombra-1); }
+.fuera-cabeza { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.fuera-cabeza h2 { font-size: 1.2rem; }
+.fuera-cabeza .ico { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; flex-shrink: 0; background: var(--t3); color: var(--t3-tinta); }
+.fuera-domicilio .ico { background: var(--t5); color: var(--t5-tinta); }
+.fuera-cabeza .btn { margin-left: auto; }
+.fuera-vacio { text-align: center; padding: 6px 0; }
+.fuera-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow-y: auto; }
+.fuera-lista li { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border-radius: 16px; background: var(--hundido); }
+.fuera-dir { display: inline-flex; align-items: center; gap: 5px; }
+.fuera-dir svg { flex-shrink: 0; }
+.falta-dato { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; align-self: center; color: var(--error); font-size: .88rem; font-weight: 600; }
+.falta-dato svg { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .hoja-pie:has(.falta-dato) { flex-wrap: wrap; }
+  .hoja-pie .falta-dato { flex-basis: 100%; }
+}
+
+/* ---------- Caja: ventas + propinas + base = total ---------- */
+.caja-suma { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--linea); font-variant-numeric: tabular-nums; }
+.caja-total { padding-top: 12px; border-top: 1px solid var(--linea); }
+.caja-total strong { font-family: var(--display); font-size: 1.1rem; }
+.caja-total strong:last-child { font-size: 1.6rem; letter-spacing: -.02em; }
+
+/* ---------- Historial: jornadas ---------- */
+.jornadas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 16px; }
+.jornada { display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: 22px; background: var(--superficie); box-shadow: var(--sombra-1); color: inherit; text-decoration: none; transition: transform .2s var(--salida), box-shadow .2s var(--salida); }
+.jornada:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); }
+.jornada.abierta { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ok) 55%, transparent), var(--sombra-1); }
+.jornada-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.jornada-cabeza .punto { flex-shrink: 0; }
+.jornada h2 { font-size: 1.15rem; }
+.jornada h2::first-letter, .jornada-titulo::first-letter { text-transform: uppercase; }
+.jornada-titulo { margin: 10px 0 4px; }
+.jornada-quien { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .88rem; color: var(--tinta-2); }
+.jornada-quien b { color: var(--tinta); }
+.jornada-quien span, .jornada-nota { display: flex; align-items: center; gap: 6px; }
+.jornada-nota { font-size: .9rem; overflow-wrap: anywhere; }
+.jornada-quien svg, .jornada-nota svg { flex-shrink: 0; color: var(--tinta-2); }
+.jornada-cuentas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; margin-top: auto; padding: 12px 14px; border-radius: 16px; background: var(--hundido); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.jornada-cuentas div { display: flex; justify-content: space-between; gap: 8px; }
+.jornada-cuentas span { color: var(--tinta-2); }
+.jornada-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.jornada-total > span:first-child { font-weight: 600; }
+.jornada-total strong { font-family: var(--display); font-size: 1.5rem; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.jornada-ver { display: inline-flex; align-items: center; gap: 4px; align-self: center; margin-left: auto; color: var(--marca); font-size: .88rem; font-weight: 700; }
+.vendidos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+.vendidos li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--superficie); box-shadow: var(--sombra-1); }
+.vendidos .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.vendido-forma { display: flex; align-items: baseline; gap: 6px; font-size: .84rem; }
+.vendido-num { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.vendido-num strong { font-family: var(--display); font-size: 1.2rem; }
+.vendido-num span { font-size: .88rem; color: var(--tinta-2); }
+
+/* ---------- Despachar: quién paga ---------- */
+.cobro { transition: box-shadow .3s ease; }
+.cobro.abierta { box-shadow: inset 0 0 0 1.5px var(--marca); }
+.cobro-cuerpo { display: flex; flex-direction: column; gap: 14px; padding: 6px 10px 16px; }
+.cobro-total { padding-top: 12px; border-top: 1px solid var(--linea); }
+.cobro-total strong { font-family: var(--display); font-size: 1.25rem; font-variant-numeric: tabular-nums; }

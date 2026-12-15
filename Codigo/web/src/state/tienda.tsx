@@ -6,7 +6,7 @@ import { CarritoLateral, DetalleProducto } from '../components/Tienda';
 import { useDatos } from '../lib/hooks';
 import { exigeEleccion } from '../lib/personalizar';
 import { armarTienda, type Tienda } from '../lib/tienda';
-import { useCarrito } from './carrito';
+import { useCarrito, type Linea } from './carrito';
 import { useSesion } from './sesion';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -20,6 +20,8 @@ interface Ctx {
    *  Las sugerencias ("¿Le sumas algo?") salen al final, cuando el cliente toca Ordenar en el carrito. */
   agregar: (p: Producto, n?: number, extra?: Personalizacion | null) => void;
   abrirCarrito: () => void;
+  /** Abre la ventana del producto para cambiar lo que ya está en el pedido. */
+  editar: (l: Linea) => void;
 }
 
 const TiendaCtx = createContext<Ctx | null>(null);
@@ -33,6 +35,7 @@ export function TiendaProvider({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation();
   const tienda = useMemo(() => (datos ? armarTienda(datos) : null), [datos]);
   const [viendo, setViendo] = useState<Producto | null>(null);
+  const [editando, setEditando] = useState<Linea | null>(null);
   const [cajon, setCajon] = useState(false);
 
   const agregar = useCallback((p: Producto, n = 1, extra?: Personalizacion | null) => {
@@ -50,13 +53,14 @@ export function TiendaProvider({ children }: { children: ReactNode }) {
 
   const valor = useMemo<Ctx>(() => ({
     tienda, error, recargar: () => { recargar(); },
-    ver: setViendo, agregar, abrirCarrito: () => setCajon(true),
+    ver: setViendo, agregar, abrirCarrito: () => setCajon(true), editar: setEditando,
   }), [tienda, error, recargar, agregar]);
 
   return (
     <TiendaCtx.Provider value={valor}>
       {children}
       {viendo && <DetalleProducto key={viendo.id} p={viendo} cerrar={() => setViendo(null)} />}
+      {editando && <DetalleProducto key={'ed-' + editando.producto.id} p={editando.producto} editar={editando} cerrar={() => setEditando(null)} />}
       {cajon && <CarritoLateral cerrar={() => setCajon(false)} />}
     </TiendaCtx.Provider>
   );

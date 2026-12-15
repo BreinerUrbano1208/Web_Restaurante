@@ -1,0 +1,162 @@
+import { useMemo, useState } from 'react';
+import { publico, salon } from '../api/endpoints';
+import type { MetodoPago, Personalizacion, Producto } from '../api/types';
+import { categoria, ordenCategorias } from '../lib/categoria';
+import { dinero, METODOS, numPedido, PAGO } from '../lib/format';
+import { useAccion, useDatos } from '../lib/hooks';
+import { claveDe, esPersonalizable, exigeEleccion, extraDe } from '../lib/personalizar';
+import { useNegocio } from '../state/negocio';
+import { avisar } from './Avisos';
+import ElegirOpciones from './ElegirOpciones';
+import Frases from './Frases';
+import Icono from './Icono';
+import { Campo, Contador, Hoja, Miniatura } from './ui';
+
+interface Linea { p: Producto; n: number; extra: Personalizacion | null }
+
+/** A quién va el pedido: a una mesa, o a un cliente que se lo lleva o lo recibe en casa. */
+export type Destino = { tipo: 'mesa'; mesa: number } | { tipo: 'recoger' | 'domicilio' };
+
+// El personal toma un pedido: busca productos, los personaliza y lo manda a cocina.
+// Para llevar y domicilio además piden los datos del cliente.
+export default function TomarPedido({ destino, cerrar, listo }: { destino: Destino; cerrar: () => void; listo: () => void }) {
+  const { datos: productos } = useDatos(publico.productos);
+  const [lineas, setLineas] = useState<Linea[]>([]);
+  const [eligiendo, setEligiendo] = useState<Producto | null>(null);
+  const [nota, setNota] = useState('');
+  const [buscar, setBuscar] = useState('');
+  const [cat, setCat] = useState('Todo');
+  const [error, setError] = useState<string | null>(null);
+  const fuera = destino.tipo !== 'mesa';
+  const domicilio = destino.tipo === 'domicilio';
+  const { negocio } = useNegocio();
+  const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
+  const [nombre, setNombre] = useState('');
+  const [celular, setCelular] = useState('');
+  const [direccion, setDireccion] = useState('');
+  const [barrio, setBarrio] = useState('');
+  const [elegido, setElegido] = useState<MetodoPago | null>(null);
+  const pago = elegido && medios.includes(elegido) ? elegido : medios[0];
+  const { ocupado, ejecutar } = useAccion();
+
+  const cats = useMemo(() => ['Todo', ...[...new Set((productos ?? []).map((p) => p.category))].sort(ordenCategorias)], [productos]);
+  const visibles = useMemo(() => (productos ?? []).filter((p) =>
+    (cat === 'Todo' || p.category === cat) && p.title.toLowerCase().includes(buscar.toLowerCase()))
+    .sort((a, b) => ordenCategorias(a.category, b.category)), [productos, buscar, cat]);
+  const clave = (l: { p: Producto; extra: Personalizacion | null }) => claveDe(l.p.id, l.extra);
+  const sumar = (p: Producto, n: number, extra: Personalizacion | null = null) => setLineas((ls) => {
+    const k = claveDe(p.id, extra);
+    const i = ls.findIndex((l) => clave(l) === k);
+    if (i < 0) return n > 0 ? [...ls, { p, n, extra }] : ls;
+    const m = Math.min(99, ls[i].n + n);
+    return m <= 0 ? ls.filter((_, j) => j !== i) : ls.map((l, j) => (j === i ? { ...l, n: m } : l));
+  });
+  const fijar = (k: string, n: number) => setLineas((ls) => (n <= 0 ? ls.filter((l) => clave(l) !== k) : ls.map((l) => (clave(l) === k ? { ...l, n } : l))));
+  const deProducto = (id: number) => lineas.filter((l) => l.p.id === id).reduce((s, l) => s + l.n, 0);
+  const simple = (p: Producto) => !exigeEleccion(p) && lineas.every((l) => l.p.id !== p.id || !l.extra);
+  const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note ? { note: l.extra.note } : {}) } : {}) }));
+  const unidades = lineas.reduce((s, l) => s + l.n, 0);
+  const total = lineas.reduce((s, l) => s + (l.p.price + extraDe(l.extra)) * l.n, 0);
+
+  // Lo que falta por llenar (los mismos límites que revisa el servidor).
+  const falta = (() => {
+    if (!fuera) return null;
+    if (nombre.trim().length < 2) return 'Escribe el nombre del cliente.';
+    const digitos = celular.replace(/\D/g, '').replace(/^57(?=3\d{9}$)/, '');
+    if ((domicilio || digitos) && !/^3\d{9}$/.test(digitos)) return 'Escribe un celular válido: 10 números, empieza por 3.';
+    if (domicilio && direccion.trim().length < 5) return 'Escribe la dirección de entrega.';
+    if (domicilio && barrio.trim().length < 2) return 'Escribe el barrio o conjunto.';
+    return null;
+  })();
+  const enviar = () => {
+    if (falta) { setError(falta); return; }
+    setError(null);
+    ejecutar(async () => {
+      if (destino.tipo === 'mesa') {
+        await salon.pedirEnMesa(destino.mesa, items, nota);
+        avisar(`Pedido enviado a cocina para la mesa ${destino.mesa}`);
+      } else {
+        const p = await salon.pedirFuera({
+          type: destino.tipo, customerName: nombre.trim(), phone: celular.trim(), paymentMethod: pago, note: nota.trim(), items,
+          ...(domicilio ? { address: direccion.trim(), neighborhood: barrio.trim() } : {}),
+        });
+        avisar(`Pedido ${numPedido(p.id)} de ${p.customerName} enviado a cocina`);
+      }
+      listo();
+    }, setError);
+  };
+
+  return (
+    <Hoja titulo={destino.tipo === 'mesa' ? `Pedido para la mesa ${destino.mesa}` : domicilio ? 'Nuevo domicilio' : 'Nuevo pedido para llevar'}
+      icono={destino.tipo === 'mesa' ? 'mesa' : domicilio ? 'moto' : 'bolsa'} ancha cerrar={cerrar}
+      pie={<>
+        {/* El aviso va junto al botón: dentro del formulario quedaría escondido al hacer scroll. */}
+        {error
+          ? <span className="falta-dato" role="alert"><Icono n="alerta" size={16} /> {error}</span>
+          : <span className="muted" style={{ marginRight: 'auto', alignSelf: 'center' }}>{unidades ? `${unidades} ${unidades === 1 ? 'producto' : 'productos'}` : 'Elige productos'}</span>}
+        <button className="btn btn-primario btn-grande" disabled={ocupado || !items.length} onClick={enviar}>
+          <Icono n="fuego" size={18} /> Enviar a cocina · {dinero(total)}
+        </button>
+      </>}>
+      <div className="form">
+        {fuera && (
+          <>
+            <div className="fila">
+              <Campo label="Nombre del cliente"><input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} autoComplete="off" autoFocus /></Campo>
+              <Campo label={domicilio ? 'Celular' : 'Celular (opcional)'}><input value={celular} onChange={(e) => setCelular(e.target.value)} maxLength={20} inputMode="tel" placeholder="300 123 4567" autoComplete="off" /></Campo>
+            </div>
+            {domicilio && (
+              <div className="fila">
+                <Campo label="Dirección"><input value={direccion} onChange={(e) => setDireccion(e.target.value)} maxLength={120} placeholder="Cra 10 # 20-30, apto 401" autoComplete="off" /></Campo>
+                <Campo label="Barrio o conjunto"><input value={barrio} onChange={(e) => setBarrio(e.target.value)} maxLength={80} autoComplete="off" /></Campo>
+              </div>
+            )}
+            <div className="campo">
+              <span className="campo-label">¿Cómo va a pagar?</span>
+              <div className="chips" style={{ marginBottom: 0 }}>
+                {medios.map((m) => <button key={m} type="button" aria-pressed={pago === m} className={pago === m ? 'sel' : ''} onClick={() => setElegido(m)}>{PAGO[m]}</button>)}
+              </div>
+            </div>
+          </>
+        )}
+        <label className="buscador"><Icono n="buscar" size={18} /><input type="search" placeholder="Buscar producto…" value={buscar} onChange={(e) => setBuscar(e.target.value)} autoFocus={!fuera} /></label>
+        <div className="chips" style={{ marginBottom: 0 }}>
+          {cats.map((c) => <button key={c} className={`${c === cat ? 'sel' : ''} ${c !== 'Todo' ? 'tono-' + categoria(c).tono : ''}`} onClick={() => setCat(c)}>{c}</button>)}
+        </div>
+        {!productos ? <div className="esqueleto" style={{ height: 200 }} /> : (
+          <div className="lista-scroll">
+            {visibles.map((p) => (
+              <div key={p.id} className="fila-producto">
+                <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
+                <div className="info"><strong>{p.title}</strong><span className="muted chico">{dinero(p.price)}</span></div>
+                {esPersonalizable(p) && (
+                  <button className="btn-icono" onClick={() => setEligiendo(p)} aria-label={`Personalizar ${p.title}`} title="Sabor, adiciones o quitar ingredientes">
+                    <Icono n="editar" size={17} />
+                  </button>
+                )}
+                {deProducto(p.id) > 0 && simple(p)
+                  ? <Contador valor={deProducto(p.id)} cambiar={(v) => fijar(String(p.id), v)} />
+                  : <button className="agregar" onClick={() => (exigeEleccion(p) ? setEligiendo(p) : sumar(p, 1))} aria-label={`Agregar ${p.title}`}>
+                    {deProducto(p.id) > 0 ? <b>{deProducto(p.id)}</b> : <Icono n="mas" />}
+                  </button>}
+              </div>
+            ))}
+          </div>
+        )}
+        {lineas.length > 0 && (
+          <div className="lleva-mesa">
+            <span className="campo-label">Lo que lleva</span>
+            {lineas.map((l) => (
+              <div key={clave(l)} className="lleva-linea">
+                <div className="info"><strong>{l.p.title}</strong><Frases c={l.extra} /></div>
+                <Contador valor={l.n} cambiar={(v) => fijar(clave(l), v)} />
+              </div>
+            ))}
+          </div>
+        )}
+        <label className="campo"><span className="campo-label">Indicaciones para la cocina</span><input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Sin cebolla…" /></label>
+      </div>
+      {eligiendo && <ElegirOpciones p={eligiendo} cerrar={() => setEligiendo(null)} listo={(extra) => { sumar(eligiendo, 1, extra); setEligiendo(null); }} />}
+    </Hoja>
+  );
+}

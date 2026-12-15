@@ -7,6 +7,9 @@ import { ingredientes } from './tienda';
 /** Lo que se le puede quitar al producto. */
 export function quitablesDe(p: Producto): string[] {
   if (p.options && Array.isArray(p.options.removable)) return p.options.removable;
+  // La lista automática sale de la descripción, pero no aplica a bebidas ni a textos tipo "Sabores: lima, mora"
+  // (ahí no son ingredientes que se quitan). El admin puede definir la lista a mano en Personalización.
+  if (/bebida/i.test(p.category) || (p.description ?? '').includes(':')) return [];
   const ing = ingredientes(p);
   return ing.length > 1 ? ing : [];
 }
@@ -19,23 +22,27 @@ export const exigeEleccion = (p: Producto) => gruposDe(p).some((g) => g.min > 0)
 /** El producto tiene algo que elegir o quitar. */
 export const esPersonalizable = (p: Producto) => gruposDe(p).length > 0 || quitablesDe(p).length > 0;
 
-export const vacia = (c?: Personalizacion | null) => !c || (!c.remove.length && !c.choices.length);
+export const vacia = (c?: Personalizacion | null) => !c || (!c.remove.length && !c.choices.length && !c.note);
+
+/** Largo máximo de las observaciones de un producto (igual que en el servidor). */
+export const MAX_NOTA = 140;
 
 /** Pesos que suma la personalización a cada unidad. */
 export const extraDe = (c?: Personalizacion | null) => (c?.choices ?? []).reduce((s, x) => s + x.price, 0);
 
 /** Clave para juntar líneas iguales del carrito. */
 export const claveDe = (id: number, c?: Personalizacion | null) =>
-  vacia(c) ? String(id) : `${id}|${[...c!.remove].sort().join(',')}|${c!.choices.map((x) => `${x.group}:${x.option}`).join(',')}`;
+  vacia(c) ? String(id) : `${id}|${[...c!.remove].sort().join(',')}|${c!.choices.map((x) => `${x.group}:${x.option}`).join(',')}|${(c!.note ?? '').toLowerCase()}`;
 
 /** Frases cortas para mostrar: "Sin cebolla", "Sabor: BBQ", "+ Tocineta". */
-export function frasesDe(c?: Personalizacion | null): { texto: string; tipo: 'quitar' | 'elegir' | 'sumar' }[] {
+export function frasesDe(c?: Personalizacion | null): { texto: string; tipo: 'quitar' | 'elegir' | 'sumar' | 'nota' }[] {
   if (vacia(c)) return [];
   return [
     ...c!.choices.map((x) => (x.price > 0
       ? { texto: `+ ${x.option}`, tipo: 'sumar' as const }
       : { texto: `${x.group}: ${x.option}`, tipo: 'elegir' as const })),
     ...c!.remove.map((x) => ({ texto: `Sin ${x.charAt(0).toLowerCase()}${x.slice(1)}`, tipo: 'quitar' as const })),
+    ...(c!.note ? [{ texto: `Nota: ${c!.note}`, tipo: 'nota' as const }] : []),
   ];
 }
 
@@ -64,5 +71,6 @@ export function ordenar(p: Producto, c: Personalizacion): Personalizacion {
   return {
     remove: [...c.remove].sort(),
     choices: [...c.choices].sort((a, b) => pos(a.group, a.option) - pos(b.group, b.option)),
+    ...(c.note?.trim() ? { note: c.note.replace(/\s+/g, ' ').trim().slice(0, MAX_NOTA) } : {}),
   };
 }

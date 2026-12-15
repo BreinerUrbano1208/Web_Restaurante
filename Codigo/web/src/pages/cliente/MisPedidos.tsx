@@ -6,7 +6,7 @@ import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
 import Frases from '../../components/Frases';
 import { Aviso, EstadoBadge, Seguimiento, Vacio } from '../../components/ui';
-import { dinero, fecha, hace, hora, minutosDesde, PAGO, TIPO } from '../../lib/format';
+import { dinero, fecha, hace, hora, minutosDesde, PAGO, TIPO, numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
 import { useCarrito } from '../../state/carrito';
 
@@ -65,7 +65,7 @@ function OrdenActiva({ p }: { p: Pedido }) {
     <article className="mi-orden">
       <div className="mi-orden-cabeza">
         <div>
-          <span className="muted chico">Pedido #{p.id} · {p.type === 'mesa' ? `Mesa ${p.tableNumber}` : TIPO[p.type]} · {hace(minutosDesde(p.createdAt))}</span>
+          <span className="muted chico">Pedido {numPedido(p.id)} · {p.type === 'mesa' ? `Mesa ${p.tableNumber}` : TIPO[p.type]} · {hace(minutosDesde(p.createdAt))}</span>
           <div className="mi-orden-estado">{f.titulo}</div>
           <p className="muted">{f.detalle}</p>
         </div>
@@ -99,7 +99,7 @@ function Celebracion({ id }: { id: number }) {
         <span key={i} className="confeti" style={{ left: `${4 + i * 6}%`, background: COLORES[i % COLORES.length], animationDelay: `${(i % 5) * 90}ms` } as CSSProperties} />
       ))}
       <div className="celebrar-check"><Icono n="check" size={38} /></div>
-      <h1 style={{ fontSize: '1.8rem' }}>¡Pedido #{id} enviado!</h1>
+      <h1 style={{ fontSize: '1.8rem' }}>¡Pedido {numPedido(id)} enviado!</h1>
       <p className="muted" style={{ marginTop: 6 }}>Lo puedes seguir aquí abajo. La página se actualiza sola.</p>
     </div>
   );
@@ -146,7 +146,7 @@ export default function MisPedidos() {
             {anteriores.map((p) => (
               <div key={p.id} className="anterior">
                 <div className="info">
-                  <div className="linea" style={{ justifyContent: 'flex-start' }}><strong>#{p.id}</strong><EstadoBadge estado={p.status} /></div>
+                  <div className="linea" style={{ justifyContent: 'flex-start' }}><strong>{numPedido(p.id)}</strong><EstadoBadge estado={p.status} /></div>
                   <p className="muted chico">{p.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</p>
                   <span className="muted chico">{fecha(p.createdAt)} · {dinero(p.total)}</span>
                 </div>

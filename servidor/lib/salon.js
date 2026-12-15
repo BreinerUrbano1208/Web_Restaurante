@@ -140,6 +140,7 @@ router.get('/salon', salon, asyncH(async (req, res) => {
 
   const pedidos = await pool.query(
     `select p.id, p.numero_mesa, p.estado, p.servido_en, p.actualizado_en, p.creado_en, m.zona,
+            exists (select 1 from pedidos q where q.tipo = 'mesa' and q.numero_mesa = p.numero_mesa and q.id < p.id and q.estado = any($2::text[])) as agregado,
             coalesce(json_agg(json_build_object('name', d.nombre_producto, 'quantity', d.cantidad, 'imageUrl', pr.imagen_url) order by d.id)
                      filter (where d.id is not null), '[]'::json) as items
        from pedidos p
@@ -147,7 +148,7 @@ router.get('/salon', salon, asyncH(async (req, res) => {
        left join detalle_pedido d on d.pedido_id = p.id
        left join productos pr on pr.id = d.producto_id
       where p.tipo = 'mesa' and p.estado in ('RECIBIDO','EN_PREPARACION','LISTO') and p.servido_en is null and ${filtroMesa}
-      group by p.id, m.zona order by p.actualizado_en`, [mios]);
+      group by p.id, m.zona order by p.actualizado_en`, [mios, ACTIVOS]);
 
   const mesas = await pool.query(
     `select m.numero, m.zona, m.capacidad,
@@ -168,8 +169,8 @@ router.get('/salon', salon, asyncH(async (req, res) => {
       id: l.id, table: l.numero_mesa, type: l.tipo, zone: l.zona, minutes: mins(l.creado_en),
       total: l.tipo === 'cuenta' ? t(l.subtotal).total : null,
     })),
-    toServe: paraServir.map((p) => ({ orderId: p.id, table: p.numero_mesa, zone: p.zona, minutes: mins(p.actualizado_en), items: p.items })),
-    coming: enCamino.map((p) => ({ orderId: p.id, table: p.numero_mesa, zone: p.zona, status: p.estado, minutes: mins(p.creado_en), items: p.items })),
+    toServe: paraServir.map((p) => ({ orderId: p.id, added: p.agregado, table: p.numero_mesa, zone: p.zona, minutes: mins(p.actualizado_en), items: p.items })),
+    coming: enCamino.map((p) => ({ orderId: p.id, added: p.agregado, table: p.numero_mesa, zone: p.zona, status: p.estado, minutes: mins(p.creado_en), items: p.items })),
     tables: mesas.rows.map((m) => ({ number: m.numero, zone: m.zona, capacity: m.capacidad, occupied: Number(m.activos) > 0 })),
     pickupAndDelivery: recoger.rows[0].n,
   });

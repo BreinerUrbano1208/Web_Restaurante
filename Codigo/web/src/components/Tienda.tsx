@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import type { Eleccion, GrupoOpciones, Producto } from '../api/types';
 import { categoria } from '../lib/categoria';
-import { dinero } from '../lib/format';
+import { dinero, numPedido } from '../lib/format';
 import { complementos, ETIQUETAS, ingredientes, sinTildes, type Etiqueta } from '../lib/tienda';
-import { exigeEleccion, extraDe, faltaElegir, gruposDe, ordenar, quitablesDe, reglaDe, vacia } from '../lib/personalizar';
-import { claveLinea, precioLinea, useCarrito } from '../state/carrito';
+import { exigeEleccion, extraDe, faltaElegir, gruposDe, MAX_NOTA, ordenar, quitablesDe, reglaDe, vacia } from '../lib/personalizar';
+import { claveLinea, precioLinea, useCarrito, type Linea } from '../state/carrito';
 import Frases from './Frases';
 import { useTienda } from '../state/tienda';
 import { avisar } from './Avisos';
@@ -106,18 +106,20 @@ export function Vitrina({ titulo, sub, icono, tono = 0, productos, verTodo, chil
 
 // ---------- Ventanas ----------
 
-export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void }) {
+export function DetalleProducto({ p, cerrar, editar }: { p: Producto; cerrar: () => void; editar?: Linea }) {
   const { tienda, agregar, ver } = useTienda();
   const carrito = useCarrito();
   const yaTiene = carrito.cantidadDe(p.id);
-  const [cant, setCant] = useState(1);
-  const [quitar, setQuitar] = useState<string[]>([]);
-  const [elegidos, setElegidos] = useState<Eleccion[]>([]);
+  // Al editar, arranca con lo que el cliente ya había elegido.
+  const [cant, setCant] = useState(editar?.cantidad ?? 1);
+  const [quitar, setQuitar] = useState<string[]>(editar?.extra?.remove ?? []);
+  const [elegidos, setElegidos] = useState<Eleccion[]>(editar?.extra?.choices ?? []);
+  const [nota, setNota] = useState(editar?.extra?.note ?? '');
   const c = categoria(p.category);
   const ing = ingredientes(p);
   const quitables = quitablesDe(p);
   const grupos = gruposDe(p);
-  const eleccion = ordenar(p, { remove: quitar, choices: elegidos });
+  const eleccion = ordenar(p, { remove: quitar, choices: elegidos, note: nota });
   const falta = faltaElegir(p, eleccion);
   const unidad = p.price + extraDe(eleccion);
 
@@ -125,17 +127,23 @@ export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void
   const tocarOpcion = (g: GrupoOpciones, nombre: string, precio: number) => setElegidos((es) => {
     const delGrupo = es.filter((e) => e.group === g.name);
     const ya = delGrupo.some((e) => e.option === nombre);
-    if (ya) return g.max === 1 && g.min === 1 ? es : es.filter((e) => !(e.group === g.name && e.option === nombre));
+    if (ya) return es.filter((e) => !(e.group === g.name && e.option === nombre));
     const nueva = { group: g.name, option: nombre, price: precio };
     if (g.max === 1) return [...es.filter((e) => e.group !== g.name), nueva];
     if (delGrupo.length >= g.max) { avisar(`En ${g.name.toLowerCase()} puedes elegir máximo ${g.max}`, 'info'); return es; }
     return [...es, nueva];
   });
-  const parecidos = (tienda?.todos ?? []).filter((x) => x.category === p.category && x.id !== p.id).slice(0, 8);
-  const extras = tienda ? complementos(tienda, new Set([p.id, ...carrito.lineas.map((l) => l.producto.id)]), 4) : [];
+  const parecidos = editar ? [] : (tienda?.todos ?? []).filter((x) => x.category === p.category && x.id !== p.id).slice(0, 8);
+  const extras = !editar && tienda ? complementos(tienda, new Set([p.id, ...carrito.lineas.map((l) => l.producto.id)]), 4) : [];
+  const guardar = () => {
+    if (!editar) return;
+    carrito.reemplazarLinea(claveLinea(editar), p, cant, vacia(eleccion) ? null : eleccion);
+    avisar(`Cambios guardados en ${p.title}`);
+    cerrar();
+  };
 
   return (
-    <Hoja titulo={p.title} ancha cerrar={cerrar}
+    <Hoja titulo={editar ? `Editar ${p.title}` : p.title} sub={editar ? 'Cambia lo que lleva y guarda' : undefined} ancha cerrar={cerrar}
       pie={<>
         <div className="contador grande" style={{ animation: 'none' }}>
           <button type="button" onClick={() => setCant((n) => Math.max(1, n - 1))} aria-label="Quitar uno"><Icono n="menos" size={18} /></button>
@@ -143,8 +151,10 @@ export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void
           <button type="button" onClick={() => setCant((n) => Math.min(99, n + 1))} aria-label="Agregar uno"><Icono n="mas" size={18} /></button>
         </div>
         <button className="btn btn-primario btn-grande" style={{ flex: 1 }} disabled={!!falta}
-          onClick={() => agregar(p, cant, vacia(eleccion) ? null : eleccion)}>
-          {falta ? <><Icono n="info" size={18} /> {falta}</> : <><Icono n="carrito" size={18} /> Agregar · {dinero(unidad * cant)}</>}
+          onClick={() => (editar ? guardar() : agregar(p, cant, vacia(eleccion) ? null : eleccion))}>
+          {falta ? <><Icono n="info" size={18} /> {falta}</>
+            : editar ? <><Icono n="check" size={18} /> Guardar · {dinero(unidad * cant)}</>
+            : <><Icono n="carrito" size={18} /> Agregar · {dinero(unidad * cant)}</>}
         </button>
       </>}>
       <div className="detalle-tienda">
@@ -155,7 +165,7 @@ export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void
         <div className="detalle-datos">
           <span className={`etiqueta-cat tono-${c.tono}`}><Icono n={c.icono} /> {p.category}</span>
           <strong className="detalle-precio">{dinero(p.price)}</strong>
-          {yaTiene > 0 && <span className="resumen-dato"><Icono n="check" size={16} /> Ya llevas {yaTiene} en tu pedido</span>}
+          {yaTiene > 0 && !editar && <span className="resumen-dato"><Icono n="check" size={16} /> Ya llevas {yaTiene} en tu pedido</span>}
           {quitables.length > 0 ? (
             <>
               <h3 className="detalle-sub">Lo que trae <small className="muted">· toca para quitar</small></h3>
@@ -206,6 +216,15 @@ export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void
           </section>
         );
       })}
+      <section className="grupo-opc observaciones">
+        <div className="grupo-cabeza">
+          <h3><label htmlFor={`obs-${p.id}`}>Observaciones</label></h3>
+          <span className="regla">Opcional</span>
+        </div>
+        <textarea id={`obs-${p.id}`} value={nota} maxLength={MAX_NOTA} rows={2} onChange={(e) => setNota(e.target.value)}
+          placeholder="¿Algo especial? Ej: la carne bien asada, las salsas aparte…" />
+        {nota.length > MAX_NOTA - 30 && <small className="muted obs-cuenta">{MAX_NOTA - nota.length} letras más</small>}
+      </section>
       {extras.length > 0 && (
         <>
           <h3 className="detalle-sub" style={{ marginTop: 22 }}>Complétalo con</h3>
@@ -232,7 +251,7 @@ export function DetalleProducto({ p, cerrar }: { p: Producto; cerrar: () => void
 /** Carrito que se desliza desde la derecha (en el celular sube desde abajo). */
 export function CarritoLateral({ cerrar }: { cerrar: () => void }) {
   const carrito = useCarrito();
-  const { tienda } = useTienda();
+  const { tienda, editar } = useTienda();
   const ir = useNavigate();
   const [saliendo, setSaliendo] = useState(false);
   const salir = (luego?: () => void) => { setSaliendo(true); setTimeout(() => { cerrar(); luego?.(); }, 220); };
@@ -268,7 +287,10 @@ export function CarritoLateral({ cerrar }: { cerrar: () => void }) {
                 <Miniatura src={p.imageUrl} cat={p.category} nombre={p.title} desc={p.description} />
                 <div className="info"><strong>{p.title}</strong><span className="muted chico">{dinero(precioLinea(l))} c/u</span>
                   <Frases c={l.extra} />
-                  <Contador valor={cantidad} cambiar={(v) => carrito.cambiarLinea(clave, v)} />
+                  <div className="linea-acciones">
+                    <Contador valor={cantidad} cambiar={(v) => carrito.cambiarLinea(clave, v)} />
+                    <button className="btn-editar" onClick={() => editar(l)} aria-label={`Editar ${p.title}`}><Icono n="editar" size={15} /> Editar</button>
+                  </div>
                 </div>
                 <div className="cajon-precio">
                   <strong>{dinero(precioLinea(l) * cantidad)}</strong>
@@ -319,7 +341,7 @@ export function CreandoPedido({ listo, numero }: { listo: boolean; numero?: numb
           <span className="anillo" /><span className="anillo dos" />
           <span className="creando-ico">{listo ? <Icono n="check" size={44} /> : <Icono n="cubiertos" size={40} />}</span>
         </div>
-        <h2>{listo ? `¡Pedido${numero ? ` #${numero}` : ''} creado!` : 'Creando tu pedido…'}</h2>
+        <h2>{listo ? `¡Pedido${numero ? ` ${numPedido(numero)}` : ''} creado!` : 'Creando tu pedido…'}</h2>
         <p className="muted">{listo ? 'Ya lo tiene la cocina. Te llevamos al seguimiento.' : 'No cierres esta ventana, tarda solo un momento.'}</p>
         <ol className="creando-pasos">
           {PASOS_CREANDO.map((x, i) => (

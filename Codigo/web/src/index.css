@@ -219,7 +219,7 @@ textarea { resize: vertical; min-height: 80px; }
 .precio { font-weight: 700; font-variant-numeric: tabular-nums; }
 .separador { border: 0; border-top: 1px dashed var(--linea-2); margin: 6px 0; }
 .titulo-seccion { display: flex; align-items: center; gap: 10px; margin: 32px 0 14px; font-size: 1.15rem; }
-.titulo-seccion .cuenta { background: var(--hundido); color: var(--tinta-2); border-radius: 99px; font-family: 'Figtree'; font-size: .78rem; font-weight: 700; padding: 2px 10px; }
+.titulo-seccion .cuenta, .fuera-cabeza .cuenta { background: var(--hundido); color: var(--tinta-2); border-radius: 99px; font-family: 'Figtree'; font-size: .78rem; font-weight: 700; padding: 2px 10px; }
 
 .badge { display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 700; padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
@@ -325,6 +325,13 @@ textarea { resize: vertical; min-height: 80px; }
 .pedido + .pedido { margin-top: 12px; }
 .pedido.urgente { box-shadow: 0 0 0 2px var(--urgente), var(--sombra-1); }
 .pedido-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Primero la mesa (grande) y debajo el número del pedido. */
+.pedido-titulo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pedido-donde { font-family: var(--display); font-size: 1.65rem; font-weight: 800; letter-spacing: -.025em; line-height: 1.05; }
+.pedido-id { font-size: .86rem; font-weight: 600; color: var(--tinta-2); }
+.donde-mesa { color: var(--t4-tinta); }
+.donde-domicilio { color: var(--t5-tinta); }
+.donde-recoger { color: var(--t3-tinta); }
 .pedido-num { font-family: var(--display); font-size: 1.3rem; font-weight: 800; letter-spacing: -.02em; }
 .pedido-meta { display: flex; align-items: center; gap: 6px; color: var(--tinta-2); font-size: .84rem; }
 .items { list-style: none; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 4px; background: var(--fondo); border-radius: 12px; }

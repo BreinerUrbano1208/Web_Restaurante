@@ -48,7 +48,7 @@ export default function Panel() {
           <div className="stat"><span>Ventas de la jornada</span><strong>{dinero(j.total)}</strong></div>
           <div className="stat"><span>Pedidos entregados</span><strong>{j.orders}</strong></div>
           <div className="stat"><span>En curso ahora</span><strong>{j.active}</strong></div>
-          <div className="stat"><span>Ticket promedio</span><strong>{dinero(j.averageTicket)}</strong></div>
+          <div className="stat"><span>Promedio por pedido</span><strong>{dinero(j.averageTicket)}</strong></div>
         </div>
       )}
 
