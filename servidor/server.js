@@ -37,7 +37,8 @@ function validarProducto(b) {
 }
 
 // Si el servidor también entrega la web, "/" muestra la página; /api/health sirve para revisar que esté vivo.
-app.get('/api/health', (req, res) => res.json({ ok: true }));
+// version = commit publicado (lo pone Render), para confirmar que un despliegue ya quedó.
+app.get('/api/health', (req, res) => res.json({ ok: true, version: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) }));
 app.get('/', (req, res, next) => (hayWeb ? next() : res.json({ ok: true })));
 
 // ---------- Login ----------
