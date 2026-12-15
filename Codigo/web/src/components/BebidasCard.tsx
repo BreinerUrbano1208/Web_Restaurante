@@ -12,6 +12,7 @@ export default function BebidasCard({ p, agregado, children }: { p: Pedido; agre
         <Icono n="bebida" size={16} />
         <strong className={`donde-${p.type}`}>{dondeEs(p)}</strong>
         <span className="muted">Pedido {numPedido(p.id)} · {hace(minutosDesde(p.createdAt))}{p.servedAt && ' · servido'}</span>
+        {p.paid && <span className="sello-pago pagado"><Icono n="check" size={11} /> Ya está pago</span>}
         {agregado && <span className="sello-agregado"><Icono n="mas" size={11} /> Agregado</span>}
       </div>
       <div className="bebidas-fila">

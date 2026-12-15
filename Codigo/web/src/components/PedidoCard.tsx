@@ -50,6 +50,8 @@ export default function PedidoCard({ p, children, mostrarCliente = true, mostrar
           <Icono n={p.paid ? 'check' : 'billete'} size={13} /> {p.paid ? 'Pago confirmado' : p.status === 'EN_CAMINO' ? 'Cobrar al domiciliario' : 'Por cobrar'}
         </span>
       )}
+      {/* Cocina no ve precios, pero sí que el pedido ya está pago. */}
+      {!mostrarPrecio && p.paid && <span className="sello-pago pagado"><Icono n="check" size={13} /> Ya está pago</span>}
       <div className="pedido-meta">
         <Icono n="reloj" size={15} />
         {hora(p.createdAt)} · <span className={tarde ? 'tarde' : ''}>{hace(min)}</span>

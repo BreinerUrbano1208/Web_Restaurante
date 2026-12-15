@@ -15,6 +15,12 @@ const ICONO: Record<Estado, NombreIcono> = {
   RECIBIDO: 'nota', EN_PREPARACION: 'fuego', LISTO: 'campana', EN_CAMINO: 'moto', ENTREGADO: 'check', CANCELADO: 'cerrar',
 };
 
+/** Un domicilio que sale ya pagado queda finalizado para el restaurante, pero el cliente todavía lo espera: lo ve "en camino" 45 min. */
+const comoLoVeElCliente = (p: Pedido): Pedido => {
+  const salio = p.type === 'domicilio' && p.status === 'ENTREGADO' ? p.courier?.departedAt : null;
+  return salio && Math.abs(p.updatedAt - salio) < 60_000 && Date.now() - salio < 45 * 60_000 ? { ...p, status: 'EN_CAMINO' } : p;
+};
+
 function pasos(p: Pedido): Estado[] {
   return p.type === 'domicilio'
     ? ['RECIBIDO', 'EN_PREPARACION', 'LISTO', 'EN_CAMINO', 'ENTREGADO']
@@ -111,8 +117,9 @@ export default function MisPedidos() {
   const carrito = useCarrito();
   const ir = useNavigate();
   const nuevo = (useLocation().state as { nuevo?: number } | null)?.nuevo;
-  const activos = (datos ?? []).filter((p) => ACTIVOS.includes(p.status));
-  const anteriores = (datos ?? []).filter((p) => !ACTIVOS.includes(p.status));
+  const lista = (datos ?? []).map(comoLoVeElCliente);
+  const activos = lista.filter((p) => ACTIVOS.includes(p.status));
+  const anteriores = lista.filter((p) => !ACTIVOS.includes(p.status));
   const porId = useMemo(() => new Map((productos.datos ?? []).map((p) => [p.id, p])), [productos.datos]);
 
   const repetir = (p: Pedido) => {

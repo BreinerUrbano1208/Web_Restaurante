@@ -384,7 +384,9 @@ router.patch('/orders/:id/status', personal, asyncH(async (req, res) => {
 // Salir pedido (domicilio): LISTO -> EN_CAMINO. Guarda el repartidor y la hora de salida y avisa al cliente.
 // No hace falta que el repartidor esté registrado: basta su nombre o código. El celular es opcional.
 // collect: 'cliente' = ya pagó por transferencia (queda pagado; deliveryFee es lo que pagó por el domicilio);
-//          'domiciliario' = queda por cobrar: él entrega a caja el total del pedido, sin el domicilio.
+//          'domiciliario' = él paga a caja el total del pedido, sin el domicilio. Con paymentMethod, ya pagó;
+//          sin paymentMethod, queda por cobrar hasta que entregue el dinero.
+// Si sale ya pagado, el pedido queda finalizado (ENTREGADO) y pasa al historial. Sin collect (app Android) sale EN_CAMINO como siempre.
 // Body: { courier: "R-07" o "Carlos", phone?, collect?, paymentMethod?, deliveryFee?, departureTime?: ISO (por defecto, ahora) }
 const TRANSFERENCIAS = ['NEQUI', 'DAVIPLATA', 'BREB'];
 const horaLocal = (d) => new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ }).format(d);
@@ -402,8 +404,10 @@ router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
   const cobro = req.body?.collect ?? null;
   if (cobro !== null && !['cliente', 'domiciliario'].includes(cobro)) return error(res, 400, 'Elige si el cliente ya pagó o si se le cobra al domiciliario.');
   const pagoCliente = cobro === 'cliente';
-  const metodo = pagoCliente ? String(req.body?.paymentMethod || '').toUpperCase() : null;
+  const metodo = cobro ? String(req.body?.paymentMethod || '').toUpperCase() : '';
   if (pagoCliente && !TRANSFERENCIAS.includes(metodo)) return error(res, 400, 'Elige por dónde hizo la transferencia el cliente.');
+  if (cobro === 'domiciliario' && metodo && !METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige cómo pagó el domiciliario.');
+  const yaPago = pagoCliente || !!metodo;
   const envio = pagoCliente ? Number(req.body?.deliveryFee ?? 0) : 0;
   if (!Number.isFinite(envio) || envio < 0 || envio > 1000000) return error(res, 400, 'El valor del domicilio no es válido.');
 
@@ -426,10 +430,11 @@ router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
     id: reg?.id ?? null, codigo: reg?.codigo ?? '', nombre: reg?.nombre ?? q, telefono: celular || reg?.telefono || '',
   };
 
-  // Si el cliente ya pagó, queda confirmado en el mismo paso. Si caja ya lo había confirmado, ese pago no se cambia.
+  // Si ya pagaron (cliente o domiciliario), queda confirmado en el mismo paso. Si caja ya lo había confirmado, ese pago no se cambia.
   const datos = [id, rp.id, rp.codigo, rp.nombre, rp.telefono, salida];
   let pago = '';
-  if (pagoCliente) {
+  const estado = yaPago ? "'ENTREGADO'" : cobro ? "case when pagado then 'ENTREGADO' else 'EN_CAMINO' end" : "'EN_CAMINO'";
+  if (yaPago) {
     const yo = await quienSoy(pool, req);
     datos.push(metodo, yo.nombre, yo.rol);
     pago = `, pagado = true, pagado_en = coalesce(pagado_en, now()),
@@ -439,7 +444,7 @@ router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
     if (envio > 0) { datos.push(envio); pago += ', valor_domicilio = $10'; }
   }
   const r = await pool.query(
-    `update pedidos set estado = 'EN_CAMINO', repartidor_id = $2, repartidor_codigo = $3, repartidor_nombre = $4,
+    `update pedidos set estado = ${estado}, repartidor_id = $2, repartidor_codigo = $3, repartidor_nombre = $4,
             repartidor_telefono = $5, salida_en = $6, actualizado_en = now()${pago}
       where id = $1 and tipo = 'domicilio' and estado = 'LISTO' returning usuario_id`,
     datos).catch((e) => { if (e.code === '42703') return null; throw e; });
@@ -449,7 +454,7 @@ router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
     if (!a.rowCount) return error(res, 404, 'Pedido no encontrado.');
     if (a.rows[0].tipo !== 'domicilio') return error(res, 400, 'Solo los domicilios llevan repartidor.');
     const e = a.rows[0].estado;
-    return error(res, 409, e === 'EN_CAMINO' ? 'Este domicilio ya salió.'
+    return error(res, 409, e === 'EN_CAMINO' || e === 'ENTREGADO' ? 'Este domicilio ya salió.'
       : ['RECIBIDO', 'EN_PREPARACION'].includes(e) ? 'El pedido todavía no está listo.'
       : `El pedido está en estado ${e}; no puede salir.`);
   }

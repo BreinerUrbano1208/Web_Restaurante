@@ -26,8 +26,8 @@ const FILTROS: { f: Filtro; texto: string; icono: NombreIcono }[] = [
 const CARRILES: { estado: Estado; titulo: string; icono: NombreIcono; tono: number }[] = [
   { estado: 'LISTO', titulo: 'Listos: entregar o despachar', icono: 'check', tono: 2 },
   { estado: 'EN_CAMINO', titulo: 'En camino', icono: 'moto', tono: 5 },
-  { estado: 'RECIBIDO', titulo: 'Recién llegados', icono: 'campana', tono: 4 },
-  { estado: 'EN_PREPARACION', titulo: 'En cocina', icono: 'fuego', tono: 0 },
+  { estado: 'RECIBIDO', titulo: 'Recibidos', icono: 'campana', tono: 4 },
+  { estado: 'EN_PREPARACION', titulo: 'En la plancha', icono: 'fuego', tono: 0 },
 ];
 
 /** Menú "Más" con las acciones secundarias de un pedido. */
@@ -86,7 +86,8 @@ export default function Pedidos() {
   const principal = (p: Pedido) => {
     const b = (texto: string, icono: NombreIcono, fn: () => void, clase = 'btn-primario') =>
       <button className={`btn ${clase}`} style={{ minHeight: 44 }} disabled={ocupado} onClick={fn}><Icono n={icono} size={18} /> {texto}</button>;
-    if (p.status === 'RECIBIDO') return b('Mandar a cocina', 'fuego', () => hacer(p, () => pedidos.cambiarEstado(p.id, 'EN_PREPARACION'), `${numPedido(p.id)} en cocina`), 'btn-suave');
+    // Ya le llegó a cocina como nuevo: es cocina quien lo pasa a la plancha.
+    if (p.status === 'RECIBIDO') return <button className="btn btn-suave" style={{ minHeight: 44 }} disabled><Icono n="reloj" size={18} /> Esperando a cocina</button>;
     if (p.status === 'EN_PREPARACION') return b('Marcar listo', 'check', () => hacer(p, () => pedidos.cambiarEstado(p.id, 'LISTO'), `${numPedido(p.id)} listo`), 'btn-suave');
     if (p.status === 'LISTO' && p.type === 'domicilio' && puedeCaja) return b('Despachar', 'moto', () => setDespachar(p));
     if (p.status === 'LISTO' && p.type === 'mesa' && !p.servedAt) return b('Ya se sirvió', 'mesa', () => hacer(p, () => pedidos.servido(p.id), `Mesa ${p.tableNumber} servida`));
@@ -143,8 +144,11 @@ export default function Pedidos() {
                         <>
                           {p.type === 'mesa' && <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {p.tableNumber}</Link>}
                           {p.phone && <a href={`tel:${p.phone}`} onClick={cerrar}><Icono n="celular" size={17} /> Llamar al cliente</a>}
+                          {p.status === 'RECIBIDO' && (
+                            <button disabled={ocupado} onClick={() => { cerrar(); hacer(p, () => pedidos.cambiarEstado(p.id, 'EN_PREPARACION'), `${numPedido(p.id)} a la plancha`); }}><Icono n="fuego" size={17} /> Cocina ya lo empezó</button>
+                          )}
                           {puedeCaja && p.type !== 'mesa' && !p.paid && (
-                            <button onClick={() => { cerrar(); setCobrar({ p, entregar: false }); }}><Icono n="billete" size={17} /> Ya pagó: confirmar pago</button>
+                            <button onClick={() => { cerrar(); setCobrar({ p, entregar: p.status === 'EN_CAMINO' }); }}><Icono n="billete" size={17} /> Ya pagó: confirmar pago</button>
                           )}
                           {puedeCaja && p.type !== 'mesa' && (
                             <>
@@ -176,7 +180,7 @@ export default function Pedidos() {
         <Cobrar pedido={cobrar.p} entregar={cobrar.entregar} cerrar={() => setCobrar(null)}
           listo={(n) => { reemplazar(n); setCobrar(null); avisar(n.status === 'ENTREGADO' ? `${numPedido(n.id)} cobrado y entregado` : `Pago de ${numPedido(n.id)} confirmado`); }} />
       )}
-      {despachar && <Despachar pedido={despachar} cerrar={() => setDespachar(null)} listo={(n) => { reemplazar(n); setDespachar(null); avisar(`${numPedido(n.id)} salió con ${n.courier?.name ?? 'el repartidor'}`); }} />}
+      {despachar && <Despachar pedido={despachar} cerrar={() => setDespachar(null)} listo={(n) => { reemplazar(n); setDespachar(null); avisar(`${numPedido(n.id)} salió con ${n.courier?.name ?? 'el repartidor'}${n.status === 'ENTREGADO' ? '. Pedido finalizado' : ''}`); }} />}
     </>
   );
 }
@@ -242,16 +246,22 @@ function Despachar({ pedido, cerrar, listo }: { pedido: Pedido; cerrar: () => vo
   const [elegido, setElegido] = useState<MetodoPago>(pedido.paymentMethod);
   const medio = medios.includes(elegido) ? elegido : medios[0];
   const [envio, setEnvio] = useState('');
+  // El domiciliario puede pagar antes de salir (pedido finalizado) o al volver (queda por cobrar).
+  const [pagaYa, setPagaYa] = useState<boolean | null>(null);
+  const todos = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
+  const [medioDom, setMedioDom] = useState<MetodoPago>('EFECTIVO');
+  const pagoDom = todos.includes(medioDom) ? medioDom : todos[0];
+  const finaliza = cobro === 'cliente' || (cobro === 'domiciliario' && pagaYa === true);
   const [error, setError] = useState<string | null>(null);
   const { ocupado, ejecutar } = useAccion();
   const sugerencias = useDatos<Repartidor[]>(() => admin.buscarRepartidor(q), 0, [q]);
-  const listoParaSalir = !!q.trim() && !!cobro && !ocupado;
+  const listoParaSalir = !!q.trim() && !!cobro && (cobro === 'cliente' || pagaYa !== null) && !ocupado;
   const salir = () => {
     if (!listoParaSalir || !cobro) return;
     setError(null);
     ejecutar(async () => listo(await pedidos.despachar(pedido.id, {
       courier: q.trim(), phone: celular.trim(), collect: cobro,
-      ...(cobro === 'cliente' ? { paymentMethod: medio, deliveryFee: Number(envio || 0) } : {}),
+      ...(cobro === 'cliente' ? { paymentMethod: medio, deliveryFee: Number(envio || 0) } : pagaYa ? { paymentMethod: pagoDom } : {}),
     })), setError);
   };
 
@@ -259,7 +269,7 @@ function Despachar({ pedido, cerrar, listo }: { pedido: Pedido; cerrar: () => vo
     <Hoja titulo={`Despachar pedido ${numPedido(pedido.id)}`} icono="moto" tono="coral" cerrar={cerrar}
       sub={<><Icono n="pin" size={14} /> {pedido.address}{pedido.neighborhood ? `, ${pedido.neighborhood}` : ''}
         {pedido.location && <> · <a href={enlaceMapa(pedido.location)} target="_blank" rel="noreferrer">Ver en el mapa</a></>}</>}
-      pie={<button type="submit" form="despachar" className="btn btn-primario btn-grande" disabled={!listoParaSalir}><Icono n="moto" size={18} /> Despachar</button>}>
+      pie={<button type="submit" form="despachar" className="btn btn-primario btn-grande" disabled={!listoParaSalir}><Icono n="moto" size={18} /> {finaliza ? 'Despachar y finalizar' : 'Despachar'}</button>}>
       <form id="despachar" className="form" onSubmit={(e) => { e.preventDefault(); salir(); }}>
         <div className="fila">
           <Campo label="Nombre o código del domiciliario"><input autoFocus required value={q} onChange={(e) => setQ(e.target.value)} maxLength={60} autoComplete="off" /></Campo>
@@ -295,10 +305,26 @@ function Despachar({ pedido, cerrar, listo }: { pedido: Pedido; cerrar: () => vo
           {!pedido.paid && (
             <Desplegable titulo="Cobrar al domiciliario" abierto={cobro === 'domiciliario'} abrir={() => setCobro('domiciliario')}>
               <div className="linea cobro-total"><span>Cobrar total sin domicilio</span><strong>{dinero(pedido.total)}</strong></div>
-              <p className="muted chico">El domicilio se lo cobra él al cliente. El pedido queda por cobrar hasta que entregue el dinero en caja.</p>
+              <div className="campo">
+                <span className="campo-label">¿El domiciliario ya pagó?</span>
+                <div className="chips" style={{ marginBottom: 0 }}>
+                  <button type="button" aria-pressed={pagaYa === true} className={pagaYa === true ? 'sel' : ''} onClick={() => setPagaYa(true)}>Sí, ya pagó</button>
+                  <button type="button" aria-pressed={pagaYa === false} className={pagaYa === false ? 'sel' : ''} onClick={() => setPagaYa(false)}>Paga al volver</button>
+                </div>
+              </div>
+              {pagaYa && (
+                <div className="campo">
+                  <span className="campo-label">¿Cómo pagó?</span>
+                  <div className="chips" style={{ marginBottom: 0 }}>
+                    {todos.map((m) => <button key={m} type="button" aria-pressed={pagoDom === m} className={pagoDom === m ? 'sel' : ''} onClick={() => setMedioDom(m)}>{PAGO[m]}</button>)}
+                  </div>
+                </div>
+              )}
+              {pagaYa === false && <p className="muted chico">Sigue en «En camino» por cobrar. Cuando entregue el dinero, toca «Cobrar y entregar».</p>}
             </Desplegable>
           )}
         </div>
+        {finaliza && <p className="muted chico">Al despachar, el pedido queda finalizado, suma en caja y pasa al Historial.</p>}
         {error && <Aviso>{error}</Aviso>}
       </form>
     </Hoja>
