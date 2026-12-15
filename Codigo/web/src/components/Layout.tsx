@@ -153,7 +153,8 @@ export default function Layout() {
       </header>
       <main className="contenido">
         {!enEntrar && <ActivarAvisos />}
-        {!enEntrar && (rol === 'cocina' || rol === 'cajero' || rol === 'mesero') && <Sonidos key={rol} rol={rol} />}
+        {/* El administrador oye lo de cocina en la pantalla de Cocina y lo del cajero en las demás. */}
+        {!enEntrar && rol && rol !== 'cliente' && <Sonidos key={rol} rol={rol !== 'admin' ? rol : pathname === '/cocina' ? 'cocina' : 'cajero'} />}
         <div key={pathname} className="entra"><Outlet /></div>
       </main>
       {abajo && (

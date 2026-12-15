@@ -7,10 +7,9 @@ import GrupoMesa from '../../components/GrupoMesa';
 import PedidoCard from '../../components/PedidoCard';
 import { Aviso } from '../../components/ui';
 import { numPedido } from '../../lib/format';
-import { useAccion, useAvisoNuevos, useDatos } from '../../lib/hooks';
+import { useAccion, useDatos } from '../../lib/hooks';
 import { esBebida } from '../../lib/categoria';
 import { agruparPorMesa, esAgregado, mesaCompleta, otrosDeMesa } from '../../lib/mesas';
-import { useSesion } from '../../state/sesion';
 import { porSalida } from '../../lib/ordenPedidos';
 
 const COLUMNAS: { estado: Estado; titulo: string; clase: string; icono: NombreIcono; vacio: string; siguiente?: Estado; boton?: string; botonIcono?: NombreIcono }[] = [
@@ -23,11 +22,8 @@ const COLUMNAS: { estado: Estado; titulo: string; clase: string; icono: NombreIc
 export default function Cocina() {
   const { datos, setDatos, error, cargando } = useDatos(() => pedidos.activos(), 5000);
   const { ocupado, ejecutar } = useAccion();
-  const { rol } = useSesion();
   const enCocina = (datos ?? []).filter((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status))
     .sort((a, b) => a.createdAt - b.createdAt);
-  // Cocina oye el audio de components/Sonidos.tsx; aquí solo queda el pitido del administrador.
-  useAvisoNuevos(datos && rol === 'admin' ? enCocina.filter((p) => p.status === 'RECIBIDO').map((p) => p.id) : undefined);
 
   const avanzar = (p: Pedido, a: Estado) => ejecutar(async () => {
     const nuevo = await pedidos.cambiarEstado(p.id, a);

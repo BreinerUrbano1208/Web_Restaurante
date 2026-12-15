@@ -41,6 +41,9 @@ function queSuena(rol: Rol, antes: Map<number, Novedad>, ahora: Novedad[]): Audi
 export default function Sonidos({ rol }: { rol: Rol }) {
   const [bloqueado, setBloqueado] = useState(false);
   const contexto = useRef<AudioContext | null>(null);
+  // En una referencia: al cambiar de pantalla el administrador cambia de avisos sin volver a empezar.
+  const actual = useRef(rol);
+  useEffect(() => { actual.current = rol; }, [rol]);
 
   useEffect(() => {
     if (typeof AudioContext === 'undefined') return;
@@ -93,7 +96,7 @@ export default function Sonidos({ rol }: { rol: Rol }) {
         const ahora = await pedidos.novedades();
         if (!vivo) return;
         if (antes) {
-          const avisos = queSuena(rol, antes, ahora);
+          const avisos = queSuena(actual.current, antes, ahora);
           vibrar(avisos);
           tocar(avisos);
         }
@@ -110,7 +113,7 @@ export default function Sonidos({ rol }: { rol: Rol }) {
       document.removeEventListener('keydown', activar);
       ctx.close().catch(() => {});
     };
-  }, [rol]);
+  }, []);
 
   if (!bloqueado) return null;
   return (

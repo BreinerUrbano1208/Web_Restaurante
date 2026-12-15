@@ -26,7 +26,8 @@ export default function Salon() {
   const ir = useNavigate();
   const { datos, error, cargando, recargar } = useDatos(salon.panel, 6000);
   const { ocupado, ejecutar } = useAccion();
-  useAvisoNuevos(datos ? [...datos.calls.map((c) => c.id * 1e6), ...(rol === 'admin' ? datos.toServe.map((s) => s.orderId) : [])] : undefined);
+  // El pitido queda solo para los llamados de mesa; los pedidos suenan desde components/Sonidos.tsx.
+  useAvisoNuevos(datos?.calls.map((c) => c.id));
 
   if (error && !datos) return <Aviso>{error}</Aviso>;
   if (cargando || !datos) {

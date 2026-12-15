@@ -8,7 +8,7 @@ import GrupoMesa from '../../components/GrupoMesa';
 import PedidoCard, { enlaceMapa } from '../../components/PedidoCard';
 import { Aviso, Campo, CampoDinero, Hoja, Opcion, Vacio } from '../../components/ui';
 import { dinero, METODOS, PAGO, numPedido } from '../../lib/format';
-import { useAccion, useAvisoNuevos, useDatos } from '../../lib/hooks';
+import { useAccion, useDatos } from '../../lib/hooks';
 import { agruparPorMesa, esAgregado, mesaCompleta, otrosDeMesa } from '../../lib/mesas';
 import { porSalida } from '../../lib/ordenPedidos';
 import { useNegocio } from '../../state/negocio';
@@ -63,8 +63,6 @@ export default function Pedidos() {
   const [filtro, setFiltro] = useState<Filtro>(() => FILTROS.find((x) => x.f === tipo)?.f ?? 'todos');
   const [despachar, setDespachar] = useState<Pedido | null>(null);
   const [cobrar, setCobrar] = useState<{ p: Pedido; entregar: boolean } | null>(null);
-  // El cajero oye los audios de components/Sonidos.tsx; aquí solo queda el pitido del administrador.
-  useAvisoNuevos(rol === 'admin' ? datos?.map((p) => p.id) : undefined);
 
   const reemplazar = (n: Pedido) => setDatos((ds) => (ds ?? []).map((x) => (x.id === n.id ? n : x))
     .filter((x) => !['ENTREGADO', 'CANCELADO'].includes(x.status)));
