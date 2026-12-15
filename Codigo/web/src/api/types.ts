@@ -87,6 +87,9 @@ export interface Pedido {
   items: ItemPedido[];
 }
 
+/** Resumen de un pedido para los sonidos: activos y cancelados hace poco. */
+export interface Novedad { id: number; type: TipoPedido; status: Estado; takenByRole: string | null }
+
 export interface Negocio {
   name: string;
   city: string;

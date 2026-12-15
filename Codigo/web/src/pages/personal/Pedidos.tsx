@@ -63,7 +63,8 @@ export default function Pedidos() {
   const [filtro, setFiltro] = useState<Filtro>(() => FILTROS.find((x) => x.f === tipo)?.f ?? 'todos');
   const [despachar, setDespachar] = useState<Pedido | null>(null);
   const [cobrar, setCobrar] = useState<{ p: Pedido; entregar: boolean } | null>(null);
-  useAvisoNuevos(datos?.map((p) => p.id));
+  // El cajero oye los audios de components/Sonidos.tsx; aquí solo queda el pitido del administrador.
+  useAvisoNuevos(rol === 'admin' ? datos?.map((p) => p.id) : undefined);
 
   const reemplazar = (n: Pedido) => setDatos((ds) => (ds ?? []).map((x) => (x.id === n.id ? n : x))
     .filter((x) => !['ENTREGADO', 'CANCELADO'].includes(x.status)));

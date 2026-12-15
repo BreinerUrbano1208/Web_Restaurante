@@ -1,7 +1,7 @@
 // Una función por cada ruta del servidor (equivalente a ProductsApi.kt de la app Android).
 import { api } from './client';
 import type {
-  Alerta, CuentaMesa, Estado, Jornada, Mesa, MesaPublica, MetodoPago, Negocio, NegocioAdmin, PanelSalon,
+  Alerta, CuentaMesa, Estado, Jornada, Mesa, MesaPublica, MetodoPago, Negocio, Novedad, NegocioAdmin, PanelSalon,
   Pedido, Producto, Repartidor, Reserva, Rol, Sesion, TipoPedido, Usuario,
 } from './types';
 
@@ -39,6 +39,7 @@ export const pedidos = {
     address?: string; neighborhood?: string; location?: { lat: number; lng: number } | null;
     paymentMethod: MetodoPago; note: string; items: ItemNuevo[];
   }) => api<{ id: number; total: number; status: Estado }>('POST', '/orders', d),
+  novedades: () => api<Novedad[]>('GET', '/orders/news'),
   activos: (q: { status?: Estado; table?: number } = {}) => {
     const p = new URLSearchParams();
     if (q.status) p.set('status', q.status);

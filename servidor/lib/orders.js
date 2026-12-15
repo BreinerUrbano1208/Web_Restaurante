@@ -329,6 +329,15 @@ router.get('/orders', personal, asyncH(async (req, res) => {
   res.json(rows.map(aPedido));
 }));
 
+// Lo mínimo para los sonidos de la web: pedidos activos y los cancelados hace poco. Va antes de /orders/:id.
+router.get('/orders/news', personal, asyncH(async (req, res) => {
+  const { rows } = await pool.query(
+    `select id, tipo, estado, tomado_por_rol from pedidos
+      where estado = any($1::text[]) or (estado = 'CANCELADO' and actualizado_en > now() - interval '5 minutes')
+      order by id`, [ACTIVOS]);
+  res.json(rows.map((r) => ({ id: r.id, type: r.tipo, status: r.estado, takenByRole: r.tomado_por_rol || null })));
+}));
+
 router.get('/orders/:id', personal, asyncH(async (req, res) => {
   const id = parseId(req.params.id);
   if (!id) return error(res, 400, 'Id no válido.');

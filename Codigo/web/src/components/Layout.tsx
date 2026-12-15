@@ -9,6 +9,7 @@ import { BuscadorSugerencias } from './Tienda';
 import { categoria } from '../lib/categoria';
 import Icono, { type NombreIcono } from './Icono';
 import ActivarAvisos from './ActivarAvisos';
+import Sonidos from './Sonidos';
 import { desactivarAvisos } from '../lib/avisosWeb';
 
 // Menú según el rol (las mismas pestañas que AppRoot.kt).
@@ -152,6 +153,7 @@ export default function Layout() {
       </header>
       <main className="contenido">
         {!enEntrar && <ActivarAvisos />}
+        {!enEntrar && (rol === 'cocina' || rol === 'cajero' || rol === 'mesero') && <Sonidos key={rol} rol={rol} />}
         <div key={pathname} className="entra"><Outlet /></div>
       </main>
       {abajo && (

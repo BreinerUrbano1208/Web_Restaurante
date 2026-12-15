@@ -26,7 +26,7 @@ export default function Salon() {
   const ir = useNavigate();
   const { datos, error, cargando, recargar } = useDatos(salon.panel, 6000);
   const { ocupado, ejecutar } = useAccion();
-  useAvisoNuevos(datos ? [...datos.calls.map((c) => c.id * 1e6), ...datos.toServe.map((s) => s.orderId)] : undefined);
+  useAvisoNuevos(datos ? [...datos.calls.map((c) => c.id * 1e6), ...(rol === 'admin' ? datos.toServe.map((s) => s.orderId) : [])] : undefined);
 
   if (error && !datos) return <Aviso>{error}</Aviso>;
   if (cargando || !datos) {
