@@ -51,10 +51,11 @@ const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIco
 };
 
 /** Nombre de la marca: el apóstrofo de “e'” va en coral. */
+// Como en el logo: la primera palabra ("Chimba") en amarillo neón y el resto en blanco/tinta.
 function NombreMarca({ nombre }: { nombre: string }) {
-  const m = nombre.match(/^(.*?\be)'(.*)$/i);
-  if (!m) return <span className="marca-nombre">{nombre}</span>;
-  return <span className="marca-nombre">{m[1]}<em>'</em>{m[2]}</span>;
+  const i = nombre.indexOf(' ');
+  if (i < 0) return <span className="marca-nombre"><span className="mn-1">{nombre}</span></span>;
+  return <span className="marca-nombre"><span className="mn-1">{nombre.slice(0, i)}</span> <span className="mn-2">{nombre.slice(i + 1)}</span></span>;
 }
 
 export default function Layout() {
@@ -88,11 +89,11 @@ export default function Layout() {
     : null;
 
   return (
-    <div className={`app ${abajo ? 'con-nav-abajo' : ''}`}>
+    <div className={`app ${abajo ? 'con-nav-abajo' : ''} ${esCliente || enEntrar ? 'es-cliente' : 'es-personal'}`}>
       <header className="barra">
         <div className="barra-fila">
           <NavLink to="/" className="marca">
-            <span className="marca-logo mantel" aria-hidden><Icono n="cubiertos" size={20} /></span>
+            <img className="marca-logo" src="/logo-chimba.png" alt="" width={40} height={40} />
             <NombreMarca nombre={negocio?.name || "Chimba e' Parche"} />
             {negocio && (
               <span className={`punto ${negocio.open ? 'abierto' : 'cerrado'}`}>

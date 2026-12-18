@@ -1,0 +1,245 @@
+/* ============================================================
+   Chimba e' Parche · estilo del local
+   Muro de grafiti: amarillo neón, aro turquesa, letras blancas
+   que chorrean y manchas de spray rojo y verde.
+   Mismo grafiti en todas las pantallas: clientes, cocina, caja,
+   mesas y administrador.
+   Este archivo se carga de último y manda sobre los demás.
+   ============================================================ */
+
+@font-face { font-family: 'Permanent Marker'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/permanent-marker-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Rubik Wet Paint'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/rubik-wet-paint-400-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Rubik Wet Paint'; font-style: normal; font-weight: 400; font-display: swap;
+  src: url('/fonts/rubik-wet-paint-400-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* ---------- Colores del local (fijos en los dos temas) ---------- */
+:root {
+  --neon: #f2e21b;          /* amarillo de "CHIMBA" */
+  --turquesa: #22c3c1;      /* aro del logo */
+  --spray-rojo: #e5352b;
+  --spray-verde: #3daa3a;
+  --muro: #111113;          /* pared negra del local */
+  --grafiti: 'Permanent Marker', 'Bricolage Grotesque', system-ui, sans-serif;
+  --goteo: 'Rubik Wet Paint', 'Permanent Marker', system-ui, sans-serif;
+}
+
+/* ---------- Tema claro: pared clara (blanco hueso) ---------- */
+:root {
+  --fondo: #f4f1e8;
+  --superficie: #fffdf7;
+  --hundido: #ebe6d8;
+  --tinta: #16140f;
+  --tinta-2: #57534a;
+  --tinta-3: #7d786b;
+  --linea: #e4ddcb;
+  --linea-2: #d0c8b2;
+  --linea-3: #b7ae96;
+
+  /* El botón principal es amarillo neón con letra negra; el texto "de marca" va en oliva oscuro para leerse sobre claro. */
+  --marca: #f2e21b;
+  --marca-hover: #e3d20d;
+  --sobre-marca: #141414;
+  --marca-suave: #faf3b0;
+  --marca-suave-2: #f3e978;
+  --marca-tinta: #5a5000;
+  --anillo: rgb(34 195 193 / 35%);
+
+  /* Rojo spray: agregar y carrito. */
+  --coral: #e5352b;
+  --coral-suave: #fde0dc;
+  --coral-suave-2: #f9c7c0;
+  --coral-tinta: #a3221a;
+  --sobre-coral: #ffffff;
+
+  --t0: #faf1a8; --t0-tinta: #5a5000;
+  --t1: #fbd9d4; --t1-tinta: #9c2219;
+  --t2: #d6efcf; --t2-tinta: #22661f;
+  --t3: #fde0c2; --t3-tinta: #8a4310;
+  --t4: #cdeeee; --t4-tinta: #0b6463;
+  --t5: #e6dcf7; --t5-tinta: #5b3a96;
+  --t6: #f9d7e6; --t6-tinta: #922b5c;
+  --t7: #e5ecc6; --t7-tinta: #4d5d17;
+
+  --ok: #22661f; --ok-suave: #d6efcf;
+  --alerta: #6b5a00; --alerta-suave: #faf1a8;
+  --error: #b3231b; --error-suave: #fde0dc; --error-suave-2: #f9c7c0;
+
+  --brillo: #fbf8ef;
+  --vidrio: rgb(255 253 247 / 88%);
+  --vidrio-barra: rgb(244 241 232 / 62%);
+  --vidrio-2: rgb(244 241 232 / 92%);
+  --mantel-fondo: #fffdf3;
+  --mantel-borde: #ece4c6;
+  --cuadro-mantel: rgb(242 226 27 / 16%);
+  --cuadro-mesa: rgb(242 226 27 / 24%);
+  --sobre-plato: rgb(255 255 255 / 62%);
+  --sobre-plato-2: rgb(255 255 255 / 32%);
+  --flotante: #141414;
+  --sobre-flotante: #f5f2e7;
+  --urgente: #f4b1aa;
+  --fila-hover: #faf7ee;
+
+  --sombra-1: 0 1px 2px rgb(40 34 10 / 6%), 0 2px 8px rgb(40 34 10 / 5%);
+  --sombra-2: 0 2px 4px rgb(40 34 10 / 6%), 0 12px 28px rgb(40 34 10 / 10%);
+  --sombra-3: 0 8px 16px rgb(40 34 10 / 9%), 0 24px 56px rgb(40 34 10 / 18%);
+  scrollbar-color: var(--linea-3) transparent;
+}
+
+/* ---------- Tema oscuro: la pared negra del local ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #0e0e10;
+    --superficie: #18181b;
+    --hundido: #202024;
+    --tinta: #f5f2e7;
+    --tinta-2: #bdb8a8;
+    --tinta-3: #8c8779;
+    --linea: #2b2a2e;
+    --linea-2: #3b3a3f;
+    --linea-3: #4f4d53;
+
+    --marca: #f2e21b;
+    --marca-hover: #fff04a;
+    --sobre-marca: #111111;
+    --marca-suave: #2c2a10;
+    --marca-suave-2: #3b3812;
+    --marca-tinta: #f2e21b;
+    --anillo: rgb(34 195 193 / 45%);
+
+    --coral: #ef4234;
+    --coral-suave: #3a1714;
+    --coral-suave-2: #4a1d19;
+    --coral-tinta: #ff9a8f;
+    --sobre-coral: #ffffff;
+
+    --t0: #2f2c0e; --t0-tinta: #f2e21b;
+    --t1: #3a1714; --t1-tinta: #ff9a8f;
+    --t2: #16301a; --t2-tinta: #8fe08a;
+    --t3: #3a2310; --t3-tinta: #ffb877;
+    --t4: #0f2f30; --t4-tinta: #5fe3e0;
+    --t5: #2a1f40; --t5-tinta: #c9b2ff;
+    --t6: #3a1729; --t6-tinta: #ff9cc9;
+    --t7: #283014; --t7-tinta: #cfe27a;
+
+    --ok: #8fe08a; --ok-suave: #16301a;
+    --alerta: #f2e21b; --alerta-suave: #2f2c0e;
+    --error: #ff8a80; --error-suave: #3d1a1a; --error-suave-2: #4c2222;
+
+    --brillo: #26262a;
+    --vidrio: rgb(24 24 27 / 84%);
+    --vidrio-barra: rgb(14 14 16 / 62%);
+    --vidrio-2: rgb(14 14 16 / 92%);
+    --mantel-fondo: #161512;
+    --mantel-borde: #2c2a1c;
+    --cuadro-mantel: rgb(242 226 27 / 6%);
+    --cuadro-mesa: rgb(242 226 27 / 9%);
+    --sobre-plato: rgb(255 255 255 / 9%);
+    --sobre-plato-2: rgb(255 255 255 / 4%);
+    --flotante: #26262b;
+    --sobre-flotante: #f5f2e7;
+    --urgente: #8a2e2a;
+    --fila-hover: #1d1d21;
+
+    --sombra-1: 0 1px 2px rgb(0 0 0 / 35%), 0 2px 8px rgb(0 0 0 / 25%);
+    --sombra-2: 0 2px 4px rgb(0 0 0 / 35%), 0 12px 28px rgb(0 0 0 / 40%);
+    --sombra-3: 0 8px 16px rgb(0 0 0 / 40%), 0 24px 56px rgb(0 0 0 / 55%);
+  }
+  .btn-primario { box-shadow: 0 1px 2px rgb(0 0 0 / 35%), 0 6px 18px rgb(242 226 27 / 14%); }
+}
+
+/* ---------- Detalles que tenían el color viejo escrito a mano ---------- */
+a, .btn-texto, .jornada-ver { color: var(--marca-tinta); }
+.creando-pasos li.activo .marca-paso { color: var(--marca-tinta); }
+input:focus, select:focus, textarea:focus { border-color: var(--turquesa); box-shadow: 0 0 0 4px var(--anillo); }
+:focus-visible { outline-color: var(--turquesa); }
+.btn-primario:hover:not(:disabled) { background: var(--marca-hover); }
+
+/* ---------- Logo y nombre en la barra ---------- */
+.marca-logo { width: 42px; height: 42px; border-radius: 50%; box-shadow: none; display: block; object-fit: cover;
+  transition: transform .5s var(--resorte); }
+.marca:hover .marca-logo { transform: rotate(-10deg) scale(1.06); }
+.marca-nombre { font-family: var(--goteo); font-weight: 400; font-size: 1.32rem; letter-spacing: .01em; line-height: 1;
+  color: var(--tinta); }
+/* "CHIMBA" en amarillo con borde negro, como en el logo. */
+.marca-nombre .mn-1 { color: var(--neon); -webkit-text-stroke: 5px #141414; paint-order: stroke fill; }
+.marca-nombre .mn-2 { color: var(--tinta); }
+@media (max-width: 640px) {
+  .marca-logo { width: 36px; height: 36px; }
+  .marca-nombre { font-size: 1.12rem; }
+}
+
+/* ============================================================
+   El muro con grafiti (todas las pantallas)
+   ============================================================ */
+
+/* Manchas de spray muy suaves en el fondo (amarillo, turquesa, rojo). */
+.app {
+  background:
+    radial-gradient(38rem 26rem at -6% -4%, rgb(242 226 27 / 12%), transparent 70%),
+    radial-gradient(34rem 28rem at 108% 18%, rgb(34 195 193 / 10%), transparent 70%),
+    radial-gradient(30rem 22rem at 20% 108%, rgb(229 53 43 / 7%), transparent 70%),
+    var(--fondo);
+  background-attachment: fixed;
+}
+
+/* Títulos a mano alzada con marcador. */
+/* Títulos, ventanas, columnas de cocina, tipo de pedido y accesos del administrador.
+   Los precios, cantidades y textos de lectura siguen en letra normal para leer rápido. */
+.app h1, .app h2, .app .titulo-seccion, .app .pedido-donde, .app .acceso-tile strong, .hoja-cabeza h2 {
+  font-family: var(--grafiti); font-weight: 400; letter-spacing: .005em; line-height: 1.08;
+}
+.app h1 { font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem); }
+.app .vitrina-cabeza h2 { font-size: 1.5rem; }
+
+/* Portada (carrusel): siempre es la pared negra con spray, también en el tema claro. */
+.app .carrusel {
+  --tinta: #f5f2e7; --tinta-2: #cfc9b8; --tono-tinta: var(--neon);
+  --sobre-plato: rgb(255 255 255 / 8%); --sobre-plato-2: rgb(255 255 255 / 4%);
+  color: #f5f2e7;
+  background:
+    radial-gradient(22rem 16rem at 8% 12%, rgb(242 226 27 / 26%), transparent 70%),
+    radial-gradient(20rem 18rem at 92% 30%, rgb(61 170 58 / 22%), transparent 70%),
+    radial-gradient(18rem 14rem at 70% 110%, rgb(229 53 43 / 26%), transparent 70%),
+    var(--muro);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 22%), inset 0 0 0 1px rgb(255 255 255 / 6%);
+}
+.app .carrusel::before { display: none; }
+.app .carrusel-circulo { background: radial-gradient(circle, rgb(242 226 27 / 16%), transparent 70%); opacity: 1;
+  box-shadow: inset 0 0 0 6px rgb(34 195 193 / 55%); }
+/* Título grande con letras que chorrean, amarillo con borde negro. */
+.app .carrusel-texto h1 {
+  font-family: var(--goteo); font-weight: 400; letter-spacing: .01em; line-height: 1.04;
+  font-size: clamp(2.2rem, 4.4vw, 3.6rem);
+  color: var(--neon); -webkit-text-stroke: 7px #0b0b0c; paint-order: stroke fill;
+  text-shadow: 0 6px 0 rgb(0 0 0 / 35%);
+}
+.app .carrusel .antetitulo { color: var(--turquesa); }
+.app .carrusel-texto p { color: #cfc9b8; }
+.app .carrusel .btn-primario { box-shadow: 0 8px 22px rgb(242 226 27 / 22%); }
+
+/* Etiquetas de producto ("Nuevo", "Bien cargado") como stickers. */
+.app .etiqueta-producto, .app .sticker { transform: rotate(-2deg); }
+
+/* Entrar / registro: el panel de arte también es pared negra. */
+.acceso-arte {
+  color: #f5f2e7;
+  background:
+    radial-gradient(20rem 14rem at 10% 8%, rgb(242 226 27 / 24%), transparent 70%),
+    radial-gradient(18rem 16rem at 100% 70%, rgb(34 195 193 / 20%), transparent 70%),
+    var(--muro);
+}
+.acceso-arte::before { display: none; }
+.acceso-titulos p { color: #cfc9b8; }
+.acceso-arte .antetitulo { color: var(--turquesa); }
+/* El globo del patico sigue siendo claro, con su letra oscura. */
+.acceso-arte .burbuja-dicho { background: #fffdf7; color: #16140f; }
+.acceso-titulos h2 { color: var(--neon); -webkit-text-stroke: 4px #0b0b0c; paint-order: stroke fill; }
+.acceso-chips span { background: rgb(255 255 255 / 8%); color: #f5f2e7; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 10%); }
+
+
+@media (prefers-reduced-motion: reduce) { .marca:hover .marca-logo { transform: none; } }
