@@ -168,7 +168,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--turquesa); box-s
 /* "CHIMBA" en amarillo con borde negro, como en el logo. */
 .marca-nombre .mn-1 { color: var(--neon); -webkit-text-stroke: 5px #141414; paint-order: stroke fill; }
 .marca-nombre .mn-2 { color: var(--tinta); }
+/* En celular el botón de volver al menú se acorta para que quepa el nombre completo. */
+.btn-ver-menu .vm-corto { display: none; }
 @media (max-width: 640px) {
+  .btn-ver-menu .vm-largo { display: none; }
+  .btn-ver-menu .vm-corto { display: inline; }
   .marca-logo { width: 36px; height: 36px; }
   .marca-nombre { font-size: 1.12rem; }
 }
@@ -243,3 +247,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--turquesa); box-s
 
 
 @media (prefers-reduced-motion: reduce) { .marca:hover .marca-logo { transform: none; } }
+
+/* Celulares angostos: el nombre más chico y el botón "Menú" más compacto para que todo quepa. */
+@media (max-width: 400px) {
+  .marca-nombre { font-size: 1rem; }
+  .marca-nombre .mn-1 { -webkit-text-stroke-width: 4px; }
+  .btn-ver-menu { padding-inline: 12px; gap: 4px; }
+}

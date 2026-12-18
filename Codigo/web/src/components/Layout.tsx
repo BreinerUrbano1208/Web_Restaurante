@@ -103,7 +103,7 @@ export default function Layout() {
           </NavLink>
           {esCliente && <BuscadorSugerencias className="buscador-barra solo-pc" placeholder="Busca hamburguesas, salchipapas, bebidas…" />}
           {enEntrar ? (
-            <NavLink to="/menu" className="btn btn-borde"><Icono n="atras" size={18} /> Ver el menú</NavLink>
+            <NavLink to="/menu" className="btn btn-borde btn-ver-menu" aria-label="Ver el menú"><Icono n="atras" size={18} /> <span className="vm-largo">Ver el menú</span><span className="vm-corto">Menú</span></NavLink>
           ) : <div className="barra-derecha">
             {conCarrito && (
               <button className="btn btn-coral carrito-btn" aria-label={`Carrito, ${unidades} productos`} onClick={abrirCarrito}>
