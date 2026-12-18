@@ -119,13 +119,10 @@ export const admin = {
   personal: () => api<Usuario[]>('GET', '/admin/staff'),
   crearPersonal: (d: { name: string; email: string; password: string; role: Rol }) => api<Usuario>('POST', '/admin/staff', d),
   activarPersonal: (id: number, active: boolean) => api<Usuario>('PATCH', `/admin/staff/${id}`, { active }),
+  editarPersonal: (id: number, d: { name?: string; password?: string; role?: Rol }) => api<Usuario>('PUT', `/admin/staff/${id}`, d),
   borrarPersonal: (id: number) => api('DELETE', `/admin/staff/${id}`),
 
-  repartidores: () => api<Repartidor[]>('GET', '/admin/couriers'),
   buscarRepartidor: (q: string) => api<Repartidor[]>('GET', `/couriers?q=${encodeURIComponent(q)}`),
-  crearRepartidor: (d: Partial<Repartidor>) => api<Repartidor>('POST', '/admin/couriers', d),
-  editarRepartidor: (id: number, d: Partial<Repartidor>) => api<Repartidor>('PUT', `/admin/couriers/${id}`, d),
-  borrarRepartidor: (id: number) => api('DELETE', `/admin/couriers/${id}`),
 
   negocio: () => api<NegocioAdmin>('GET', '/admin/business'),
   guardarNegocio: (d: Partial<NegocioAdmin>) => api<NegocioAdmin>('PUT', '/admin/business', d),

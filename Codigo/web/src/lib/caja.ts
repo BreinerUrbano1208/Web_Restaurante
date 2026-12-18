@@ -1,7 +1,11 @@
 import type { ItemPedido, Jornada, Pedido } from '../api/types';
 import { frasesDe } from './personalizar';
 
-/** Las cuentas de una jornada: ventas + propinas + domicilios + impuesto + base = total. */
+/**
+ * Las cuentas de una jornada: ventas + propinas + impuesto + base = total.
+ * El valor de los domicilios NO suma al total: es del domiciliario, no una venta del restaurante.
+ * Se muestra aparte solo para saber cuánto llegó por transferencia y hay que entregarle.
+ */
 export function cuentasDe(j: Jornada) {
   const ventas = j.total ?? 0;
   const propinas = j.tips ?? 0;
@@ -12,8 +16,8 @@ export function cuentasDe(j: Jornada) {
   const ef = (j.byMethod ?? []).find((m) => m.method === 'EFECTIVO');
   return {
     ventas, propinas, impuesto, domicilios, base,
-    total: ventas + propinas + domicilios + impuesto + base,
-    enEfectivo: base + (ef ? ef.total + (ef.tips ?? 0) + (ef.inc ?? 0) + (ef.deliveryFees ?? 0) : 0),
+    total: ventas + propinas + impuesto + base,
+    enEfectivo: base + (ef ? ef.total + (ef.tips ?? 0) + (ef.inc ?? 0) : 0),
   };
 }
 

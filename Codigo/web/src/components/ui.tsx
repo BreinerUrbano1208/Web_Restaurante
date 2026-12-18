@@ -6,6 +6,7 @@ import { ESTADO } from '../lib/format';
 import Icono, { type NombreIcono } from './Icono';
 import Comida, { elegirComida } from './Comida';
 import { bloquearScroll } from '../lib/bloqueoScroll';
+import { useCerrarConAtras } from '../lib/atras';
 
 /** Campo de contraseña con botón para verla u ocultarla. */
 export function Clave({ valor, cambiar, nueva, id }: { valor: string; cambiar: (v: string) => void; nueva: boolean; id?: string }) {
@@ -103,6 +104,7 @@ export function Hoja({ titulo, sub, icono, tono = 'marca', cerrar, children, pie
   const fn = useRef(cerrar);
   fn.current = cerrar;
   const salir = useCallback(() => { setSaliendo(true); setTimeout(() => fn.current(), 200); }, []);
+  useCerrarConAtras(salir);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') salir(); };
     window.addEventListener('keydown', k);

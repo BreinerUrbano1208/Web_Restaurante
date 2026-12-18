@@ -11,6 +11,7 @@ import ElegirOpciones from './ElegirOpciones';
 import Frases from './Frases';
 import Icono from './Icono';
 import { Campo, Contador, Hoja, Miniatura } from './ui';
+import { useDeslizarLado } from '../lib/deslizarLado';
 
 interface Linea { p: Producto; n: number; extra: Personalizacion | null }
 
@@ -20,6 +21,7 @@ export type Destino = { tipo: 'mesa'; mesa: number } | { tipo: 'recoger' | 'domi
 // El personal toma un pedido: busca productos, los personaliza y lo manda a cocina.
 // Para llevar y domicilio además piden los datos del cliente.
 export default function TomarPedido({ destino, cerrar, listo }: { destino: Destino; cerrar: () => void; listo: () => void }) {
+  const deslizarCats = useDeslizarLado<HTMLDivElement>();
   const { datos: productos } = useDatos(publico.productos);
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [eligiendo, setEligiendo] = useState<Producto | null>(null);
@@ -119,9 +121,12 @@ export default function TomarPedido({ destino, cerrar, listo }: { destino: Desti
             </div>
           </>
         )}
-        <label className="buscador"><Icono n="buscar" size={18} /><input type="search" placeholder="Buscar producto…" value={buscar} onChange={(e) => setBuscar(e.target.value)} autoFocus={!fuera} /></label>
-        <div className="chips" style={{ marginBottom: 0 }}>
-          {cats.map((c) => <button key={c} className={`${c === cat ? 'sel' : ''} ${c !== 'Todo' ? 'tono-' + categoria(c).tono : ''}`} onClick={() => setCat(c)}>{c}</button>)}
+        {/* Buscar y categorías quedan fijos arriba mientras se desliza la lista de productos. */}
+        <div className="tomar-filtros">
+          <label className="buscador"><Icono n="buscar" size={18} /><input type="search" placeholder="Buscar producto…" value={buscar} onChange={(e) => setBuscar(e.target.value)} autoFocus={!fuera} /></label>
+          <div className="chips chips-lado" style={{ marginBottom: 0 }} ref={deslizarCats}>
+            {cats.map((c) => <button key={c} className={`${c === cat ? 'sel' : ''} ${c !== 'Todo' ? 'tono-' + categoria(c).tono : ''}`} onClick={() => setCat(c)}>{c}</button>)}
+          </div>
         </div>
         {!productos ? <div className="esqueleto" style={{ height: 200 }} /> : (
           <div className="lista-scroll">

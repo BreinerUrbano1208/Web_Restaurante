@@ -13,6 +13,7 @@ import { avisar } from './Avisos';
 import Icono, { type NombreIcono } from './Icono';
 import { Contador, Hoja, Imagen, Miniatura } from './ui';
 import { bloquearScroll } from '../lib/bloqueoScroll';
+import { despuesDeCerrar, useCerrarConAtras } from '../lib/atras';
 
 const ICONO_ETIQUETA: Record<Etiqueta, NombreIcono> = { nuevo: 'estrella', cargado: 'fuego', compartir: 'personas' };
 
@@ -254,13 +255,15 @@ export function CarritoLateral({ cerrar }: { cerrar: () => void }) {
   const { tienda, editar } = useTienda();
   const ir = useNavigate();
   const [saliendo, setSaliendo] = useState(false);
-  const salir = (luego?: () => void) => { setSaliendo(true); setTimeout(() => { cerrar(); luego?.(); }, 220); };
+  // Si después de cerrar hay que ir a otra página, se espera a que el carrito quite su entrada del historial.
+  const salir = (luego?: () => void) => { setSaliendo(true); setTimeout(() => { if (luego) soltarAtras(); cerrar(); if (luego) despuesDeCerrar(luego); }, 220); };
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if (e.key === 'Escape') salir(); };
     document.addEventListener('keydown', f);
     return () => document.removeEventListener('keydown', f);
   });
   useEffect(() => bloquearScroll(), []);
+  const soltarAtras = useCerrarConAtras(() => salir());
   const sugeridos = tienda ? complementos(tienda, new Set(carrito.lineas.map((l) => l.producto.id)), 4) : [];
 
   return createPortal(

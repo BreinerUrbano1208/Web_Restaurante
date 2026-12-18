@@ -94,7 +94,7 @@ export default function Perfil() {
           <Campo label="Ciudad"><input value={f.city ?? ''} onChange={cambiar('city')} maxLength={60} /></Campo>
         </div>
         {msg && <Aviso tipo={msg.tipo}>{msg.texto}</Aviso>}
-        <div className="linea">
+        <div className="linea perfil-acciones">
           <button type="button" className="btn btn-peligro" onClick={eliminar}><Icono n="basura" size={17} /> Eliminar mi cuenta</button>
           <button className="btn btn-primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cambios'}</button>
         </div>

@@ -49,7 +49,10 @@ export default function ActivarAvisos() {
     <div className="activar-avisos" role="region" aria-label="Notificaciones">
       <span className="aa-ico"><Icono n="campana" size={20} /></span>
       <div className="aa-texto">
-        <strong>{cliente ? '¿Te avisamos cuando tu pedido esté listo?' : 'Entérate de cada pedido al instante'}</strong>
+        <strong>
+          <b className="aa-largo">{cliente ? '¿Te avisamos cuando tu pedido esté listo?' : 'Entérate de cada pedido al instante'}</b>
+          <b className="aa-corto">{cliente ? 'Avísame cuando esté listo' : 'Activa las notificaciones'}</b>
+        </strong>
         <span>{cliente
           ? 'Activa las notificaciones y te contamos cuando lo estén preparando, esté listo o salga a domicilio.'
           : 'Activa las notificaciones para saber de pedidos nuevos, platos listos y mesas que llaman, aunque tengas otra pestaña abierta.'}</span>

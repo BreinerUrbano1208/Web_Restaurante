@@ -9,6 +9,7 @@ import { armarTienda, type Tienda } from '../lib/tienda';
 import { useCarrito, type Linea } from './carrito';
 import { useSesion } from './sesion';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { despuesDeCerrar } from '../lib/atras';
 
 interface Ctx {
   tienda: Tienda | null;
@@ -42,7 +43,9 @@ export function TiendaProvider({ children }: { children: ReactNode }) {
     if (!sesion) {
       setViendo(null);
       avisar('Entra a tu cuenta para armar tu pedido', 'info');
-      ir('/entrar', { state: { desde: pathname + search } });
+      // Si había una ventana abierta, primero se quita su entrada del historial (así "atrás" desde Entrar vuelve al menú).
+      const desde = pathname + search;
+      despuesDeCerrar(() => ir('/entrar', { state: { desde } }));
       return;
     }
     if (extra === undefined && exigeEleccion(p)) { setViendo(p); return; }

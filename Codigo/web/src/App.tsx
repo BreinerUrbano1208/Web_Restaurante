@@ -10,7 +10,6 @@ import Negocio from './pages/admin/Negocio';
 import Panel from './pages/admin/Panel';
 import Personal from './pages/admin/Personal';
 import Productos from './pages/admin/Productos';
-import Repartidores from './pages/admin/Repartidores';
 import Carrito from './pages/cliente/Carrito';
 import Catalogo from './pages/cliente/Catalogo';
 import Inicio from './pages/cliente/Inicio';
@@ -75,7 +74,6 @@ export default function App() {
                 <Route path="admin/productos" element={<Solo roles={ADMIN}><Productos /></Solo>} />
                 <Route path="admin/mesas" element={<Solo roles={ADMIN}><Mesas /></Solo>} />
                 <Route path="admin/personal" element={<Solo roles={ADMIN}><Personal /></Solo>} />
-                <Route path="admin/repartidores" element={<Solo roles={ADMIN}><Repartidores /></Solo>} />
                 <Route path="admin/historial" element={<Solo roles={ADMIN}><Historial /></Solo>} />
                 <Route path="admin/historial/:id" element={<Solo roles={ADMIN}><JornadaDetalle /></Solo>} />
                 <Route path="admin/negocio" element={<Solo roles={ADMIN}><Negocio /></Solo>} />

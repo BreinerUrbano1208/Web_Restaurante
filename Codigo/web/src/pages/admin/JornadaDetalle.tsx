@@ -15,7 +15,7 @@ export default function JornadaDetalle() {
   const jornadas = useDatos(admin.jornadas, 15_000);
   const pedidos = useDatos(() => admin.pedidosDeJornada(id), 15_000, [id]);
   const j = jornadas.datos?.find((x) => x.id === id);
-  const volver = <Link to="/admin/historial" className="btn btn-texto" style={{ marginBottom: 8, paddingLeft: 0 }}><Icono n="atras" size={18} /> Historial</Link>;
+  const volver = <Link to="/admin/historial" className="btn btn-texto volver"><Icono n="atras" size={18} /> Historial</Link>;
 
   if (!j) {
     return <>{volver}{jornadas.error ? <Aviso>{jornadas.error}</Aviso> : jornadas.cargando || !jornadas.datos ? <Cargando /> : <Vacio icono="historial">No encontramos esa jornada.</Vacio>}</>;

@@ -14,7 +14,7 @@ const TRAZOS: Record<string, string> = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   campana: 'M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0',
   cuenta: 'M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21z M9 8h6 M9 12h6 M9 16h3',
-  mesa: 'M3 9h18 M5 9v10 M19 9v10 M8 9l1-4h6l1 4',
+  mesa: 'M3 10h18 M12 10v9 M8 19h8',
   usuario: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
   cubiertos: 'M7 3v8 M5 3v5a2 2 0 0 0 4 0V3 M7 11v10 M17 21V3c-2 1-3 4-3 7h3',
   casa: 'M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z',

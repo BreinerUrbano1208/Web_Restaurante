@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { mensajeDe } from '../../api/client';
 import { pedidos, publico } from '../../api/endpoints';
@@ -15,6 +15,7 @@ import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
 import { useTienda } from '../../state/tienda';
 import { complementos } from '../../lib/tienda';
+import { empujarHistorial, EVENTO_HISTORIAL } from '../../lib/atras';
 
 const ENTREGA: { t: TipoPedido; icono: NombreIcono; titulo: string; desc: string; tono: number }[] = [
   { t: 'recoger', icono: 'bolsa', titulo: 'Para recoger', desc: 'Pasas por él al local', tono: 3 },
@@ -71,7 +72,26 @@ export default function Carrito() {
     return null;
   })();
 
-  const irA = (n: number) => { setAtras(n < paso); setError(null); setPaso(n); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  // Cada paso queda en el historial: el botón atrás del celular vuelve al paso anterior en vez de salir del carrito.
+  const pasoDe = () => (history.state as { pasoCarrito?: number } | null)?.pasoCarrito ?? 0;
+  const pasoActual = useRef(paso);
+  pasoActual.current = paso;
+  useEffect(() => {
+    const alVolver = () => {
+      const p = Math.min(pasoDe(), 2);
+      if (p === pasoActual.current) return;
+      setAtras(p < pasoActual.current); setError(null); setPaso(p); window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    window.addEventListener(EVENTO_HISTORIAL, alVolver);
+    return () => window.removeEventListener(EVENTO_HISTORIAL, alVolver);
+  }, []);
+  const irA = (n: number) => {
+    if (n === paso) return;
+    // Hacia atrás: si los pasos están en el historial, se retrocede en él (así no quedan pasos "repetidos").
+    if (n < paso && pasoDe() === paso && paso - n <= history.length - 1) { history.go(n - paso); return; }
+    if (n > paso) empujarHistorial({ pasoCarrito: n });
+    setAtras(n < paso); setError(null); setPaso(n); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const siguiente = () => {
     if (paso === 0 && !sesion) { ir('/entrar', { state: { desde: '/carrito' } }); return; }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { admin } from '../../api/endpoints';
-import type { Rol } from '../../api/types';
+import type { Rol, Usuario } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono from '../../components/Icono';
 import { Aviso, Campo, Cargando, ClavesNuevas, clavesListas, Encabezado, Vacio, Hoja } from '../../components/ui';
@@ -15,6 +15,7 @@ export default function Personal() {
   const { datos, error, cargando, recargar } = useDatos(admin.personal);
   const { ocupado, ejecutar } = useAccion();
   const [nuevo, setNuevo] = useState(false);
+  const [editando, setEditando] = useState<Usuario | null>(null);
 
   return (
     <>
@@ -34,6 +35,9 @@ export default function Personal() {
                   <td><span className="etiqueta">{ROL[u.role]}</span></td>
                   <td>{u.active ? 'Activa' : 'Desactivada'}</td>
                   <td className="acciones">
+                    <button className="btn btn-borde btn-chico" disabled={ocupado} onClick={() => setEditando(u)}>
+                      <Icono n="editar" size={15} /> Editar
+                    </button>
                     <button className="btn btn-suave btn-chico" disabled={ocupado}
                       onClick={() => ejecutar(async () => { await admin.activarPersonal(u.id, !u.active); await recargar(); })}>
                       {u.active ? 'Desactivar' : 'Activar'}
@@ -49,6 +53,7 @@ export default function Personal() {
           </table>
         </div>
       )}
+      {editando && <EditarCuenta u={editando} cerrar={() => setEditando(null)} listo={() => { setEditando(null); avisar('Cambios guardados'); recargar(); }} />}
       {nuevo && <NuevaCuenta cerrar={() => setNuevo(false)} listo={() => { setNuevo(false); recargar(); }} />}
     </>
   );
@@ -79,6 +84,54 @@ function NuevaCuenta({ cerrar, listo }: { cerrar: () => void; listo: () => void 
         </Campo>
         {error && <Aviso>{error}</Aviso>}
         <button className="btn btn-primario" disabled={ocupado || !clavesListas(f.password, repetir)}>Crear cuenta</button>
+      </form>
+    </Hoja>
+  );
+}
+
+/** Editar una cuenta: nombre, rol y, si se quiere, una contraseña nueva. Solo se envía lo que cambió. */
+function EditarCuenta({ u, cerrar, listo }: { u: Usuario; cerrar: () => void; listo: () => void }) {
+  const [nombre, setNombre] = useState(u.name);
+  const [rol, setRol] = useState<Rol>(u.role);
+  const [cambiarClave, setCambiarClave] = useState(false);
+  const [clave, setClave] = useState('');
+  const [repetir, setRepetir] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const { ocupado, ejecutar } = useAccion();
+  const cambios: { name?: string; password?: string; role?: Rol } = {};
+  if (nombre.trim() !== u.name) cambios.name = nombre.trim();
+  if (rol !== u.role) cambios.role = rol;
+  if (cambiarClave && clave) cambios.password = clave;
+  const claveOk = !cambiarClave || clavesListas(clave, repetir);
+  const hayCambios = Object.keys(cambios).length > 0;
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    if (cambiarClave && clave !== repetir) { setError('Las contraseñas no coinciden.'); return; }
+    if (!hayCambios) { cerrar(); return; }
+    ejecutar(async () => { await admin.editarPersonal(u.id, cambios); listo(); }, setError);
+  };
+
+  return (
+    <Hoja titulo={`Editar a ${u.name}`} sub={u.email} icono="editar" cerrar={cerrar}>
+      <form className="form" onSubmit={enviar}>
+        <Campo label="Nombre"><input value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={2} maxLength={60} /></Campo>
+        <Campo label="Rol">
+          <div className="segmentos">
+            {ROLES.map((r) => <button type="button" key={r} aria-pressed={rol === r} className={rol === r ? 'sel' : ''} onClick={() => setRol(r)}>{ROL[r]}</button>)}
+          </div>
+        </Campo>
+        {rol !== u.role && <p className="muted chico">Pasa de {ROL[u.role]} a {ROL[rol]}. Si tiene la sesión abierta, que salga y vuelva a entrar para ver sus nuevas pantallas.</p>}
+        {cambiarClave ? (
+          <>
+            <ClavesNuevas clave={clave} repetir={repetir} cambiar={setClave} cambiarRepetir={setRepetir}
+              etiqueta="Contraseña nueva" ayuda="Mínimo 8 caracteres. Entrégasela a la persona." />
+            <button type="button" className="btn btn-texto btn-chico" onClick={() => { setCambiarClave(false); setClave(''); setRepetir(''); }}>No cambiar la contraseña</button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-suave" onClick={() => setCambiarClave(true)}><Icono n="llave" size={16} /> Cambiar contraseña</button>
+        )}
+        {error && <Aviso>{error}</Aviso>}
+        <button className="btn btn-primario" disabled={ocupado || !claveOk || nombre.trim().length < 2 || !hayCambios}>Guardar cambios</button>
       </form>
     </Hoja>
   );

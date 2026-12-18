@@ -119,8 +119,8 @@ export default function Sonidos({ rol }: { rol: Rol }) {
   return (
     <div className="activar-avisos" role="status">
       <span className="aa-ico"><Icono n="campana" size={20} /></span>
-      <div className="aa-texto"><strong>El sonido está apagado</strong><span>Toca la pantalla una vez para oír los avisos de pedidos.</span></div>
-      <div className="aa-acciones"><button className="btn btn-primario btn-chico" onClick={() => contexto.current?.resume()}>Activar sonido</button></div>
+      <div className="aa-texto"><strong><b className="aa-largo">El sonido está apagado</b><b className="aa-corto">Sonido apagado</b></strong><span>Toca la pantalla una vez para oír los avisos de pedidos.</span></div>
+      <div className="aa-acciones"><button className="btn btn-primario btn-chico" onClick={() => contexto.current?.resume()}><span className="aa-largo">Activar sonido</span><span className="aa-corto">Activar</span></button></div>
     </div>
   );
 }

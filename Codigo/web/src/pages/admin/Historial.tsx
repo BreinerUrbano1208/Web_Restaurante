@@ -60,12 +60,12 @@ function TarjetaJornada({ j }: { j: Jornada }) {
       <div className="jornada-cuentas">
         {(j.byMethod ?? []).map((m) => <div key={m.method}><span>{PAGO[m.method]}</span><b>{dinero(m.total)}</b></div>)}
         <div><span>Propinas</span><b>{dinero(c.propinas)}</b></div>
-        <div><span>Domicilios</span><b>{dinero(c.domicilios)}</b></div>
         {c.impuesto > 0 && <div><span>Impuesto</span><b>{dinero(c.impuesto)}</b></div>}
         <div><span>Base de caja</span><b>{dinero(c.base)}</b></div>
       </div>
       <div className="jornada-total">
         <span>{j.open ? 'Total hasta ahora' : 'Total al cerrar'}</span><strong>{dinero(c.total)}</strong>
+        {c.domicilios > 0 && <span className="muted chico jornada-dom">+ {dinero(c.domicilios)} de domicilios (del domiciliario, no suman)</span>}
         <span className="jornada-ver">Ver lo vendido <Icono n="chevron" size={16} /></span>
       </div>
     </Link>

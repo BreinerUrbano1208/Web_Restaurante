@@ -37,7 +37,7 @@ export default function Salon() {
   if (negocio && !negocio.open) {
     return (
       <>
-        <div className="encabezado"><div><h1>{rol === 'mesero' ? 'Mi salón' : 'Salón'}</h1></div></div>
+        <div className="encabezado"><div><h1>{rol === 'mesero' ? 'Mis mesas' : 'Mesas'}</h1></div></div>
         <div className="jornada-cerrada" role="status">
           <span className="ico"><Icono n="llave" size={30} /></span>
           <h2>La jornada aún está cerrada</h2>
@@ -60,7 +60,7 @@ export default function Salon() {
     <>
       <div className="encabezado">
         <div>
-          <h1>{rol === 'mesero' ? 'Mi salón' : 'Salón'}</h1>
+          <h1>{rol === 'mesero' ? 'Mis mesas' : 'Mesas'}</h1>
           <p className="sub">Se actualiza solo. Suena cuando una mesa llama o un plato está listo.</p>
         </div>
       </div>

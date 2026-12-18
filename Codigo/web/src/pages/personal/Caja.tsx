@@ -52,11 +52,15 @@ export function ResumenJornada({ j }: { j: Jornada }) {
         <div className="caja-suma">
           <div className="linea"><span>Ventas (todos los pagos)</span><span>{dinero(j.total)}</span></div>
           <div className="linea"><span>Propinas</span><span>{dinero(propinas)}</span></div>
-          <div className="linea"><span>Domicilios pagados por transferencia</span><span>{dinero(domicilios)}</span></div>
           {impuesto > 0 && <div className="linea"><span>Impuesto al consumo</span><span>{dinero(impuesto)}</span></div>}
           <div className="linea"><span>Base de caja</span><span>{dinero(j.openingCash)}</span></div>
           <div className="linea caja-total"><strong>Total</strong><strong>{dinero(totalCaja)}</strong></div>
           <div className="linea muted chico"><span>De ese total, en efectivo</span><span>{dinero(enEfectivo)}</span></div>
+          {domicilios > 0 && (
+            <div className="linea muted chico caja-aparte">
+              <span>Domicilios pagados por transferencia <b>(no suman: son del domiciliario)</b></span><span>{dinero(domicilios)}</span>
+            </div>
+          )}
         </div>
       </div>
     </>

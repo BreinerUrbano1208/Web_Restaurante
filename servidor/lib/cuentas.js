@@ -331,6 +331,37 @@ router.patch('/admin/staff/:id', soloAdmin, asyncH(async (req, res) => {
   res.json({ ...aUsuario(rows[0]), active: rows[0].activo });
 }));
 
+// Editar una cuenta del personal: nombre, contraseña y/o rol. Solo cambia lo que se envía.
+// Body: { name?, password?, role? }. Tu propia cuenta no se edita aquí (no aparece en la lista).
+router.put('/admin/staff/:id', soloAdmin, asyncH(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return error(res, 400, 'Id no válido.');
+  if (id === req.uid) return error(res, 409, 'Tu propia cuenta se edita desde tu perfil.');
+  const b = req.body || {};
+  const cambios = [];
+  const valores = [id];
+  if (b.name !== undefined) {
+    const nombre = typeof b.name === 'string' ? b.name.trim() : '';
+    if (nombre.length < 2 || nombre.length > 60) return error(res, 400, 'Escribe el nombre (entre 2 y 60 letras).');
+    valores.push(nombre); cambios.push(`nombre = $${valores.length}`);
+  }
+  if (b.password !== undefined && b.password !== '') {
+    const clave = typeof b.password === 'string' ? b.password : '';
+    if (clave.length < 8 || clave.length > 72) return error(res, 400, 'La contraseña debe tener entre 8 y 72 caracteres.');
+    valores.push(await bcrypt.hash(clave, 10)); cambios.push(`password_hash = $${valores.length}`);
+  }
+  if (b.role !== undefined) {
+    const rol = String(b.role || '').toLowerCase();
+    if (![ROLES.CAJERO, ROLES.COCINA, ROLES.ADMIN, ROLES.MESERO].includes(rol)) return error(res, 400, 'Elige el rol: mesero, cajero, cocina o admin.');
+    valores.push(rol); cambios.push(`rol = $${valores.length}`);
+  }
+  if (!cambios.length) return error(res, 400, 'No hay nada que cambiar.');
+  const { rows } = await pool.query(
+    `update usuarios set ${cambios.join(', ')} where id = $1 and rol <> 'cliente' returning *`, valores);
+  if (!rows.length) return error(res, 404, 'Cuenta no encontrada.');
+  res.json({ ...aUsuario(rows[0]), active: rows[0].activo });
+}));
+
 // Eliminar una cuenta de cocina o caja. Las de administrador no se borran desde la app (solo se desactivan).
 router.delete('/admin/staff/:id', soloAdmin, asyncH(async (req, res) => {
   const id = Number(req.params.id);

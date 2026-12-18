@@ -11,6 +11,7 @@ import Icono, { type NombreIcono } from './Icono';
 import ActivarAvisos from './ActivarAvisos';
 import Sonidos from './Sonidos';
 import { desactivarAvisos } from '../lib/avisosWeb';
+import { useDeslizarLado } from '../lib/deslizarLado';
 
 // Menú según el rol (las mismas pestañas que AppRoot.kt).
 const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIcono }[]> = {
@@ -26,12 +27,12 @@ const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIco
   ],
   cocina: [{ a: '/cocina', texto: 'Cocina', icono: 'fuego' }],
   mesero: [
-    { a: '/salon', texto: 'Mi salón', icono: 'mesa' },
+    { a: '/salon', texto: 'Mis mesas', icono: 'mesa' },
     { a: '/reservas', texto: 'Reservas', icono: 'calendario' },
   ],
   cajero: [
     { a: '/pedidos', texto: 'Pedidos', icono: 'bolsa' },
-    { a: '/salon', texto: 'Salón', icono: 'mesa' },
+    { a: '/salon', texto: 'Mesas', icono: 'mesa' },
     { a: '/caja', texto: 'Caja', icono: 'billete' },
     { a: '/reservas', texto: 'Reservas', icono: 'calendario' },
   ],
@@ -39,12 +40,11 @@ const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIco
     { a: '/admin', texto: 'Inicio', icono: 'casa' },
     { a: '/pedidos', texto: 'Pedidos', icono: 'bolsa' },
     { a: '/cocina', texto: 'Cocina', icono: 'fuego' },
-    { a: '/salon', texto: 'Salón', icono: 'mesa' },
+    { a: '/salon', texto: 'Mesas', icono: 'mesa' },
     { a: '/caja', texto: 'Caja', icono: 'billete' },
     { a: '/admin/productos', texto: 'Productos', icono: 'hamburguesa' },
-    { a: '/admin/mesas', texto: 'Mesas', icono: 'mesa' },
+    { a: '/admin/mesas', texto: 'Configurar mesas', icono: 'ajustes' },
     { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
-    { a: '/admin/repartidores', texto: 'Repartidores', icono: 'moto' },
     { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
     { a: '/admin/negocio', texto: 'Negocio', icono: 'ajustes' },
   ],
@@ -78,6 +78,14 @@ export default function Layout() {
   const abajoLista = conCarrito ? [...enlaces, { a: '/carrito', texto: 'Carrito', icono: 'carrito' as NombreIcono }]
     : esCliente ? [...enlaces, { a: '/entrar', texto: 'Entrar', icono: 'usuario' as NombreIcono }] : enlaces;
   const abajo = !enEntrar && abajoLista.length >= 2 && abajoLista.length <= 5;
+  const deslizarSecciones = useDeslizarLado<HTMLElement>();
+  const deslizarCategorias = useDeslizarLado<HTMLDivElement>();
+  // Botón de regresar en las pantallas que no son "de inicio" para ese rol.
+  // (La cuenta de una mesa y el detalle de una jornada ya traen el suyo.)
+  const volver = rol === 'admin' && pathname !== '/admin' && !pathname.startsWith('/admin/historial/') && !pathname.startsWith('/mesa/')
+    ? { a: '/admin', texto: 'Volver al panel' }
+    : esCliente && pathname === '/carrito' ? { a: '/productos', texto: 'Seguir viendo el menú' }
+    : null;
 
   return (
     <div className={`app ${abajo ? 'con-nav-abajo' : ''}`}>
@@ -128,7 +136,7 @@ export default function Layout() {
               ))}
             </div>
             {tienda && (
-              <div className="zona-categorias" aria-label="Categorías">
+              <div className="zona-categorias" aria-label="Categorías" ref={deslizarCategorias}>
                 {tienda.categorias.map((c) => {
                   const k = categoria(c.nombre);
                   return (
@@ -141,8 +149,9 @@ export default function Layout() {
             )}
             {negocio?.hours && <span className="zona-horario"><Icono n="reloj" size={15} /> {negocio.hours}</span>}
           </nav>
-        ) : !enEntrar && enlaces.length > 1 && (
-          <nav className="pestanas" aria-label="Secciones">
+        // El administrador no lleva pestañas: entra a cada apartado desde los iconos del Inicio y vuelve con "Volver al panel".
+        ) : !enEntrar && rol !== 'admin' && enlaces.length > 1 && (
+          <nav className="pestanas" aria-label="Secciones" ref={deslizarSecciones}>
             {enlaces.map((e) => (
               <NavLink key={e.a} to={e.a} end={e.a === '/admin'} className={({ isActive }) => (isActive ? 'activa' : '')}>
                 <Icono n={e.icono} size={16} /> {e.texto}
@@ -155,7 +164,10 @@ export default function Layout() {
         {!enEntrar && <ActivarAvisos />}
         {/* El administrador oye lo de cocina en la pantalla de Cocina y lo del cajero en las demás. */}
         {!enEntrar && rol && rol !== 'cliente' && <Sonidos key={rol} rol={rol !== 'admin' ? rol : pathname === '/cocina' ? 'cocina' : 'cajero'} />}
-        <div key={pathname} className="entra"><Outlet /></div>
+        <div key={pathname} className="entra">
+          {volver && <Link to={volver.a} className="btn btn-texto volver"><Icono n="atras" size={18} /> {volver.texto}</Link>}
+          <Outlet />
+        </div>
       </main>
       {abajo && (
         <nav className="nav-abajo" aria-label="Secciones">

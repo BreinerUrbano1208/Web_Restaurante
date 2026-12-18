@@ -29,7 +29,7 @@ export default function MesaCuenta() {
 
   return (
     <>
-      <Link to="/salon" className="btn btn-texto" style={{ marginBottom: 8, paddingLeft: 0 }}><Icono n="atras" size={18} /> Salón</Link>
+      <Link to="/salon" className="btn btn-texto volver"><Icono n="atras" size={18} /> Mesas</Link>
       <div className="saludo">
         <div>
           <span className={`punto ${cuenta.orders.length ? 'cerrado' : 'abierto'}`}>{cuenta.orders.length ? 'Ocupada' : 'Libre'}</span>

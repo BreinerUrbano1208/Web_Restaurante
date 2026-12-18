@@ -17,7 +17,7 @@ export default function Mesas() {
 
   return (
     <>
-      <Encabezado titulo="Mesas" sub={`${datos?.length ?? 0} mesas registradas`}>
+      <Encabezado titulo="Configurar mesas" sub={`${datos?.length ?? 0} mesas registradas`}>
         <button className="btn btn-primario" onClick={() => setEditando({ number: (datos?.reduce((m, t) => Math.max(m, t.number), 0) ?? 0) + 1, capacity: 4, type: 'mesa', zone: 'Salón' })}><Icono n="mas" size={18} /> Nueva mesa</button>
       </Encabezado>
       {error && <Aviso>{error}</Aviso>}
