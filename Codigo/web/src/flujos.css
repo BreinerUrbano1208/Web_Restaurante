@@ -781,8 +781,13 @@ a.panel-cifra:hover { transform: translateY(-2px); }
 .fuera-campos .campo { margin: 0; min-width: 0; }
 @media (max-width: 420px) { .fuera-campos { grid-template-columns: minmax(0, 1fr); } }
 .caja-cuenta { min-width: 0; }
-.fuera-linea { flex-wrap: wrap; }
+.caja-linea.fuera-linea { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; row-gap: 8px; }
+.caja-linea.fuera-linea .caja-precio { white-space: nowrap; }
+.caja-linea.fuera-linea .lleva-nota { grid-column: 1 / -1; }
+.fuera-cliente .caja-sub { margin-bottom: 10px; }
 .fuera-linea .lleva-nota-btn { width: 36px; height: 36px; }
 .fuera-enviar .caja-envio-acc { margin-top: 12px; }
-.fuera-enviar .caja-envio-acc .btn-grande { flex: 1; }
+.fuera-enviar .caja-envio-acc { display: flex; flex-wrap: wrap; gap: 10px; }
+.fuera-enviar .caja-envio-acc .btn-grande { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 640px) { .fuera-enviar .caja-envio-acc .btn-borde { order: 2; flex: 1 1 100%; } }
 .hoja .fuera-hoja-productos .caja-productos { display: block; }
