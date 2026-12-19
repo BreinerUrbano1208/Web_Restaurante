@@ -14,11 +14,7 @@ const ACCESOS: { a: string; titulo: string; desc: string; icono: NombreIcono; to
   { a: '/salon', titulo: 'Mesas', desc: 'Pedidos en mesa y llamados', icono: 'mesa', tono: 1 },
   { a: '/caja', titulo: 'Caja', desc: 'Abrir y cerrar jornada', icono: 'billete', tono: 2 },
   { a: '/reservas', titulo: 'Reservas', desc: 'Mesas apartadas', icono: 'calendario', tono: 6 },
-  { a: '/admin/productos', titulo: 'Productos', desc: 'Menú, precios y fotos', icono: 'hamburguesa', tono: 3 },
-  { a: '/admin/mesas', titulo: 'Configurar mesas', desc: 'Zonas y capacidad', icono: 'mesa', tono: 7 },
-  { a: '/admin/personal', titulo: 'Personal', desc: 'Cuentas del equipo', icono: 'personas', tono: 5 },
-  { a: '/admin/historial', titulo: 'Historial', desc: 'Pedidos y cierres', icono: 'historial', tono: 4 },
-  { a: '/admin/negocio', titulo: 'Configuración', desc: 'Datos del local, pagos, impuestos', icono: 'ajustes', tono: 0 },
+  { a: '/admin/negocio', titulo: 'Configuración', desc: 'Local, productos, mesas, personal e historial', icono: 'ajustes', tono: 0 },
 ];
 
 const COLUMNAS: { titulo: string; estados: Estado[]; clase: string }[] = [

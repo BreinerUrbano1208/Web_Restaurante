@@ -42,10 +42,6 @@ const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIco
     { a: '/cocina', texto: 'Cocina', icono: 'fuego' },
     { a: '/salon', texto: 'Mesas', icono: 'mesa' },
     { a: '/caja', texto: 'Caja', icono: 'billete' },
-    { a: '/admin/productos', texto: 'Productos', icono: 'hamburguesa' },
-    { a: '/admin/mesas', texto: 'Configurar mesas', icono: 'ajustes' },
-    { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
-    { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
     { a: '/admin/negocio', texto: 'Configuración', icono: 'ajustes' },
   ],
 };
@@ -61,10 +57,6 @@ const MENU_ADMIN: { grupo: string | null; enlaces: { a: string; texto: string; i
     { a: '/reservas', texto: 'Reservas', icono: 'calendario' },
   ] },
   { grupo: 'El negocio', enlaces: [
-    { a: '/admin/productos', texto: 'Productos', icono: 'hamburguesa' },
-    { a: '/admin/mesas', texto: 'Configurar mesas', icono: 'mesa' },
-    { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
-    { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
     { a: '/admin/negocio', texto: 'Configuración', icono: 'ajustes' },
   ] },
 ];
@@ -84,7 +76,8 @@ export default function Layout() {
   const ir = useNavigate();
   const ubicacion = useLocation();
   // Pantallas que viven dentro de una sección del menú: el menú marca la sección de donde se llegó.
-  const seccion = /^\/(mesa|fuera)\//.test(ubicacion.pathname) ? '/salon' : null;
+  const seccion = /^\/(mesa|fuera)\//.test(ubicacion.pathname) ? '/salon'
+    : /^\/admin\/(productos|mesas|personal|historial)/.test(ubicacion.pathname) ? '/admin/negocio' : null;
   const marcar = (a: string) => ({ isActive }: { isActive: boolean }) => (isActive || a === seccion ? 'activa' : '');
   const { pathname } = ubicacion;
   const { abrirCarrito, tienda } = useTienda();
@@ -106,7 +99,7 @@ export default function Layout() {
   // Botón de regresar en las pantallas que no son "de inicio" para ese rol.
   // (La cuenta de una mesa y el detalle de una jornada ya traen el suyo.)
   const volver = rol === 'admin' && pathname !== '/admin' && !pathname.startsWith('/admin/historial/') && !pathname.startsWith('/mesa/')
-    ? { a: '/admin', texto: 'Volver al panel' }
+    ? (/^\/admin\/(productos|mesas|personal|historial)$/.test(pathname) ? { a: '/admin/negocio', texto: 'Volver a Configuración' } : { a: '/admin', texto: 'Volver al panel' })
     : esCliente && pathname === '/carrito' ? { a: '/productos', texto: 'Seguir viendo el menú' }
     : null;
 

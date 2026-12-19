@@ -30,6 +30,14 @@ const BLOQUES: { k: Bloque; titulo: string; icono: NombreMaterial; resumen: (c: 
   { k: 'pagos', titulo: 'Medios de pago', icono: 'pagos', resumen: (c) => `${c.paymentMethods.length} ${c.paymentMethods.length === 1 ? 'activo' : 'activos'}` },
 ];
 
+// Pantallas del administrador que viven dentro de Configuración (ya no están en el menú lateral).
+const APARTADOS: { a: string; titulo: string; desc: string; icono: NombreMaterial }[] = [
+  { a: '/admin/productos', titulo: 'Productos', desc: 'Menú, precios y fotos', icono: 'productos' },
+  { a: '/admin/mesas', titulo: 'Configurar mesas', desc: 'Zonas, capacidad y meseros', icono: 'mesas' },
+  { a: '/admin/personal', titulo: 'Personal', desc: 'Cuentas del equipo', icono: 'personal' },
+  { a: '/admin/historial', titulo: 'Historial', desc: 'Jornadas, pedidos y cierres', icono: 'historial' },
+];
+
 // Configuración del restaurante, por bloques como en los programas de caja conocidos:
 // en PC, la lista de bloques a la izquierda y el bloque elegido a la derecha;
 // en el celular, primero la lista y al tocar un bloque se abre su pantalla.
@@ -49,10 +57,20 @@ export default function Negocio() {
       <Encabezado titulo="Configuración" sub="Cómo funciona tu restaurante en la web, la caja y los domicilios." />
       <div className={`conf ${elegido ? 'conf-con-bloque' : ''}`}>
         <nav className="conf-menu" aria-label="Partes de la configuración">
+          <span className="conf-grupo">Tu negocio</span>
           {BLOQUES.map((b) => (
             <Link key={b.k} to={`?b=${b.k}`} replace={!!elegido} className={`conf-item ${visible === b.k ? 'act' : ''}`} aria-current={visible === b.k ? 'page' : undefined}>
               <span className="conf-ico"><IconoMaterial n={b.icono} size={22} /></span>
               <span className="conf-item-txt"><b>{b.titulo}</b><small>{b.resumen(conf)}</small></span>
+              <IconoMaterial n="seguir" size={22} className="conf-flecha" />
+            </Link>
+          ))}
+          {/* Apartados con pantalla propia: se abren completos y vuelven con «Volver a Configuración». */}
+          <span className="conf-grupo">Administración</span>
+          {APARTADOS.map((x) => (
+            <Link key={x.a} to={x.a} className="conf-item conf-apartado">
+              <span className="conf-ico"><IconoMaterial n={x.icono} size={22} /></span>
+              <span className="conf-item-txt"><b>{x.titulo}</b><small>{x.desc}</small></span>
               <IconoMaterial n="seguir" size={22} className="conf-flecha" />
             </Link>
           ))}

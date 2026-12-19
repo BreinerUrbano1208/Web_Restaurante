@@ -244,3 +244,11 @@
 .contacto-local .contacto-dir svg { color: var(--turquesa); flex-shrink: 0; }
 .contacto-local .contacto-dir small { color: var(--turquesa); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .local-dato a { color: inherit; text-decoration: underline; text-decoration-color: var(--turquesa); text-underline-offset: 4px; }
+
+/* Configuración: grupos del menú (Tu negocio / Administración) */
+.conf-grupo { display: block; padding: 10px 10px 4px; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-3); }
+.conf-grupo:not(:first-child) { margin-top: 6px; border-top: 1px solid var(--linea); padding-top: 14px; }
+.conf-apartado .conf-flecha { display: block; }
+@media (max-width: 900px) {
+  .conf-menu .conf-grupo + .conf-item { border-top: 0; }
+}
