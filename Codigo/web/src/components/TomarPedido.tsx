@@ -4,7 +4,7 @@ import type { MetodoPago, Pedido, Personalizacion, Producto } from '../api/types
 import { categoria, ordenCategorias } from '../lib/categoria';
 import { dinero, numPedido } from '../lib/format';
 import { useAccion, useDatos } from '../lib/hooks';
-import { claveDe, esPersonalizable, exigeEleccion, extraDe } from '../lib/personalizar';
+import { claveDe, esPersonalizable, exigeEleccion, extraDe, MAX_NOTA, vacia } from '../lib/personalizar';
 import { avisar } from './Avisos';
 import ElegirOpciones from './ElegirOpciones';
 import Frases from './Frases';
@@ -26,6 +26,8 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [eligiendo, setEligiendo] = useState<Producto | null>(null);
   const [nota, setNota] = useState(editar?.note ?? '');
+  // Nota de un solo producto: se despliega debajo de su línea para no ocupar espacio.
+  const [notaAbierta, setNotaAbierta] = useState<number | null>(null);
   const [buscar, setBuscar] = useState('');
   const [cat, setCat] = useState('Todo');
   const [error, setError] = useState<string | null>(null);
@@ -64,10 +66,18 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
     const m = Math.min(99, ls[i].n + n);
     return m <= 0 ? ls.filter((_, j) => j !== i) : ls.map((l, j) => (j === i ? { ...l, n: m } : l));
   });
-  const fijar = (k: string, n: number) => setLineas((ls) => (n <= 0 ? ls.filter((l) => clave(l) !== k) : ls.map((l) => (clave(l) === k ? { ...l, n } : l))));
+  const fijar = (i: number, n: number) => {
+    if (n <= 0) setNotaAbierta(null);
+    setLineas((ls) => (n <= 0 ? ls.filter((_, j) => j !== i) : ls.map((l, j) => (j === i ? { ...l, n } : l))));
+  };
+  const notaDe = (i: number, texto: string) => setLineas((ls) => ls.map((l, j) => {
+    if (j !== i) return l;
+    const extra: Personalizacion = { remove: l.extra?.remove ?? [], choices: l.extra?.choices ?? [], ...(texto ? { note: texto } : {}) };
+    return { ...l, extra: vacia(extra) ? null : extra };
+  }));
   const deProducto = (id: number) => lineas.filter((l) => l.p.id === id).reduce((s, l) => s + l.n, 0);
   const simple = (p: Producto) => !exigeEleccion(p) && lineas.every((l) => l.p.id !== p.id || !l.extra);
-  const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note ? { note: l.extra.note } : {}) } : {}) }));
+  const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note?.trim() ? { note: l.extra.note.trim() } : {}) } : {}) }));
   const unidades = lineas.reduce((s, l) => s + l.n, 0);
   const total = lineas.reduce((s, l) => s + (l.p.price + extraDe(l.extra)) * l.n, 0);
 
@@ -152,7 +162,7 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
                   </button>
                 )}
                 {deProducto(p.id) > 0 && simple(p)
-                  ? <Contador valor={deProducto(p.id)} cambiar={(v) => fijar(String(p.id), v)} />
+                  ? <Contador valor={deProducto(p.id)} cambiar={(v) => fijar(lineas.findIndex((l) => l.p.id === p.id), v)} />
                   : <button className="agregar" onClick={() => (exigeEleccion(p) ? setEligiendo(p) : sumar(p, 1))} aria-label={`Agregar ${p.title}`}>
                     {deProducto(p.id) > 0 ? <b>{deProducto(p.id)}</b> : <Icono n="mas" />}
                   </button>}
@@ -163,12 +173,27 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
         {lineas.length > 0 && (
           <div className="lleva-mesa">
             <span className="campo-label">Lo que lleva</span>
-            {lineas.map((l) => (
-              <div key={clave(l)} className="lleva-linea">
-                <div className="info"><strong>{l.p.title}</strong><Frases c={l.extra} /></div>
-                <Contador valor={l.n} cambiar={(v) => fijar(clave(l), v)} />
-              </div>
-            ))}
+            {lineas.map((l, i) => {
+              const abierta = notaAbierta === i;
+              const sinNota = l.extra ? { ...l.extra, note: undefined } : null;
+              return (
+                <div key={i} className={`lleva-linea ${abierta ? 'con-nota' : ''}`}>
+                  <div className="info">
+                    <strong>{l.p.title}</strong><Frases c={sinNota} />
+                    {!abierta && l.extra?.note?.trim() && <span className="lleva-nota-txt">Nota: {l.extra.note.trim()}</span>}
+                  </div>
+                  <button type="button" className={`lleva-nota-btn ${l.extra?.note?.trim() ? 'tiene' : ''}`} aria-expanded={abierta}
+                    aria-label={`Nota para ${l.p.title}`} title="Nota para este producto" onClick={() => setNotaAbierta(abierta ? null : i)}>
+                    <Icono n="nota" size={18} />
+                  </button>
+                  <Contador valor={l.n} cambiar={(v) => fijar(i, v)} />
+                  {abierta && (
+                    <input className="lleva-nota" autoFocus value={l.extra?.note ?? ''} maxLength={MAX_NOTA} placeholder={`Nota para ${l.p.title}: sin cebolla, bien asado…`}
+                      onChange={(e) => notaDe(i, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setNotaAbierta(null); } }} />
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
         <label className="campo"><span className="campo-label">Indicaciones para la cocina</span><input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Sin cebolla…" /></label>
