@@ -774,3 +774,15 @@ a.panel-cifra:hover { transform: translateY(-2px); }
 .cobro-domi { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--hundido); }
 .cobro-domi .campo { margin-bottom: 4px; }
 .cobro-domi p { margin: 2px 0 0; }
+
+/* Pedido para llevar / domicilio en pantalla completa (como la cuenta de una mesa) */
+.fuera-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.fuera-campos input { width: 100%; min-width: 0; }
+.fuera-campos .campo { margin: 0; min-width: 0; }
+@media (max-width: 420px) { .fuera-campos { grid-template-columns: minmax(0, 1fr); } }
+.caja-cuenta { min-width: 0; }
+.fuera-linea { flex-wrap: wrap; }
+.fuera-linea .lleva-nota-btn { width: 36px; height: 36px; }
+.fuera-enviar .caja-envio-acc { margin-top: 12px; }
+.fuera-enviar .caja-envio-acc .btn-grande { flex: 1; }
+.hoja .fuera-hoja-productos .caja-productos { display: block; }

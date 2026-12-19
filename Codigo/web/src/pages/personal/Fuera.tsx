@@ -1,9 +1,6 @@
-import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { pedidos } from '../../api/endpoints';
-import type { Pedido } from '../../api/types';
 import Icono from '../../components/Icono';
-import TomarPedido from '../../components/TomarPedido';
 import { Aviso, EstadoBadge } from '../../components/ui';
 import { dinero, hace, minutosDesde, numPedido } from '../../lib/format';
 import { useDatos } from '../../lib/hooks';
@@ -14,8 +11,6 @@ export default function Fuera() {
   const { tipo } = useParams();
   const { rol } = useSesion();
   const activos = useDatos(() => pedidos.activos(), 6000);
-  const [tomar, setTomar] = useState(false);
-  const [editar, setEditar] = useState<Pedido | null>(null);
   if (tipo !== 'recoger' && tipo !== 'domicilio') return <Navigate to="/salon" replace />;
 
   const dom = tipo === 'domicilio';
@@ -35,7 +30,7 @@ export default function Fuera() {
       </div>
 
       <div className="fuera-pantalla-acciones">
-        <button className="btn btn-primario btn-grande" onClick={() => setTomar(true)}><Icono n="mas" size={18} /> {dom ? 'Nuevo domicilio' : 'Nuevo pedido para llevar'}</button>
+        <Link className="btn btn-primario btn-grande" to={`/fuera/${tipo}/nuevo`}><Icono n="mas" size={18} /> {dom ? 'Nuevo domicilio' : 'Nuevo pedido para llevar'}</Link>
         {verPedidos && !!lista?.length && <Link className="btn btn-borde btn-grande" to={`/pedidos?tipo=${tipo}`}><Icono n="billete" size={18} /> Cobrar o entregar</Link>}
       </div>
 
@@ -59,7 +54,7 @@ export default function Fuera() {
                   : !p.paid && (p.status === 'LISTO' || p.status === 'EN_CAMINO') && <Link className="btn btn-primario btn-chico" to={`/fuera/${tipo}/${p.id}`}>
                     <Icono n="billete" size={16} /> Cobrar y entregar</Link>)}
                 {['RECIBIDO', 'EN_PREPARACION'].includes(p.status) && !p.paid && (
-                  <button className="btn btn-borde btn-chico" onClick={() => setEditar(p)}><Icono n="editar" size={16} /> Editar pedido</button>
+                  <Link className="btn btn-borde btn-chico" to={`/fuera/${tipo}/${p.id}/editar`}><Icono n="editar" size={16} /> Editar pedido</Link>
                 )}
               </div>
             </li>
@@ -67,8 +62,6 @@ export default function Fuera() {
         </ul>
       )}
 
-      {editar && <TomarPedido destino={{ tipo }} editar={editar} cerrar={() => setEditar(null)} listo={() => { setEditar(null); activos.recargar(); }} />}
-      {tomar && <TomarPedido destino={{ tipo }} cerrar={() => setTomar(false)} listo={() => { setTomar(false); activos.recargar(); }} />}
     </>
   );
 }
