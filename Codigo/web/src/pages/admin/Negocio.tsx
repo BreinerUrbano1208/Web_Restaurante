@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { admin } from '../../api/endpoints';
 import type { DiaHorario, MetodoPago, NegocioAdmin } from '../../api/types';
 import IconoMaterial, { type NombreMaterial } from '../../components/IconoMaterial';
+import SeleccionarEnMapa from '../../components/SeleccionarEnMapa';
 import { Aviso, Campo, CampoDinero, Cargando, Encabezado, Interruptor } from '../../components/ui';
 import { dinero, hora12, METODOS, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
@@ -119,7 +120,12 @@ function Local({ conf, guardar, ocupado, msg }: PropsBloque) {
         <Campo label="Ciudad" ayuda="El mapa de domicilios busca las direcciones en esta ciudad."><input value={f.city} onChange={campo('city')} maxLength={60} placeholder="Pasto" /></Campo>
       </div>
       <div className="conf-fila">
-        <Campo label="Dirección del local" ayuda="Se muestra a los clientes que piden para llevar."><input value={f.address} onChange={campo('address')} maxLength={120} placeholder="Cra 24 # 18-35, Centro" /></Campo>
+        <div className="campo">
+          <Campo label="Dirección del local" ayuda="Los clientes la ven y con el mapa les abre Google Maps para llegar."><input value={f.address} onChange={campo('address')} maxLength={120} placeholder="Cra 24 # 18-35, Centro" /></Campo>
+          <SeleccionarEnMapa punto={f.location} ciudad={f.city} titulo="¿Dónde queda el local?" boton="El local queda aquí"
+            cambiar={(p) => setF((x) => ({ ...x, location: p }))}
+            alElegir={(l) => { if (l?.direccion && f.address.trim().length < 5) setF((x) => ({ ...x, address: [l.direccion, l.barrio].filter(Boolean).join(', ') })); }} />
+        </div>
         <Campo label="WhatsApp" ayuda="Los clientes verán el botón «Escríbenos por WhatsApp»."><input value={f.whatsapp} onChange={campo('whatsapp')} inputMode="tel" maxLength={20} placeholder="312 345 6789" /></Campo>
       </div>
       <Pie ocupado={ocupado} msg={msg} />

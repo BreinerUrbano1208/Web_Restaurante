@@ -5,6 +5,7 @@ import type { Producto } from '../../api/types';
 import Comida, { elegirComida } from '../../components/Comida';
 import Icono, { type NombreIcono } from '../../components/Icono';
 import IconoMaterial from '../../components/IconoMaterial';
+import { enlaceGoogleMaps } from '../../components/SeleccionarEnMapa';
 import { BuscadorSugerencias, Vitrina } from '../../components/Tienda';
 import { Aviso } from '../../components/ui';
 import { categoria } from '../../lib/categoria';
@@ -149,7 +150,12 @@ export default function Inicio() {
 
           {negocio && (negocio.whatsapp || negocio.address) && (
             <section className="contacto-local" aria-label="Contacto del restaurante">
-              {negocio.address && <p><IconoMaterial n="lugar" size={20} /> {negocio.address}{negocio.city ? `, ${negocio.city}` : ''}</p>}
+              {negocio.address && (
+                <a className="contacto-dir" target="_blank" rel="noopener noreferrer"
+                  href={negocio.location ? enlaceGoogleMaps(negocio.location) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${negocio.name}, ${negocio.address}, ${negocio.city}`)}`}>
+                  <IconoMaterial n="lugar" size={20} /> {negocio.address}{negocio.city ? `, ${negocio.city}` : ''} <small>Ver en Google Maps</small>
+                </a>
+              )}
               {negocio.whatsapp && (
                 <a className="btn btn-whatsapp" href={`https://wa.me/${negocio.whatsapp}`} target="_blank" rel="noopener noreferrer">
                   <IconoMaterial n="chat" size={20} /> Escríbenos por WhatsApp

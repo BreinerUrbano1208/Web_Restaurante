@@ -1,5 +1,6 @@
 import type { Negocio } from '../../api/types';
 import IconoMaterial from '../../components/IconoMaterial';
+import { enlaceGoogleMaps } from '../../components/SeleccionarEnMapa';
 import { dinero, hora12, PAGO } from '../../lib/format';
 
 // La semana de lunes a domingo; en los datos 0 es domingo.
@@ -14,7 +15,8 @@ export default function ElLocal({ negocio }: { negocio: Negocio }) {
   const tel = negocio.whatsapp ? negocio.whatsapp.replace(/^57/, '') : '';
   const telBonito = tel ? `${tel.slice(0, 3)} ${tel.slice(3, 6)} ${tel.slice(6)}` : '';
   const lugar = [negocio.address, negocio.city].filter(Boolean).join(', ');
-  const mapa = lugar ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${negocio.name}, ${lugar}`)}` : '';
+  const mapa = negocio.location ? enlaceGoogleMaps(negocio.location)
+    : lugar ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${negocio.name}, ${lugar}`)}` : '';
   const tipos = [
     { k: 'mesa', texto: 'En el local', on: true },
     { k: 'recoger', texto: 'Para recoger', on: negocio.orderTypes?.recoger !== false },
@@ -56,7 +58,7 @@ export default function ElLocal({ negocio }: { negocio: Negocio }) {
 
         <section className="tarjeta-blanca local-bloque">
           <h3><IconoMaterial n="lugar" size={22} /> Dónde estamos</h3>
-          {lugar ? <p className="local-dato">{lugar}</p> : <p className="muted">Pronto publicamos la dirección.</p>}
+          {lugar ? <p className="local-dato">{mapa ? <a href={mapa} target="_blank" rel="noopener noreferrer">{lugar}</a> : lugar}</p> : <p className="muted">Pronto publicamos la dirección.</p>}
           <div className="local-botones">
             {mapa && <a className="btn btn-borde" href={mapa} target="_blank" rel="noopener noreferrer"><IconoMaterial n="lugar" size={18} /> Cómo llegar</a>}
             {tel && <a className="btn btn-whatsapp" href={`https://wa.me/${negocio.whatsapp}`} target="_blank" rel="noopener noreferrer"><IconoMaterial n="chat" size={18} /> WhatsApp</a>}

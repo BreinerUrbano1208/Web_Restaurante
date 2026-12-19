@@ -10,6 +10,7 @@ import { useDatos } from '../../lib/hooks';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
 import ElLocal from './ElLocal';
+import SeleccionarEnMapa from '../../components/SeleccionarEnMapa';
 
 const TIPOS_DOC = ['CC', 'CE', 'TI', 'PAS', 'PPT', 'NIT'];
 
@@ -99,7 +100,11 @@ export default function Perfil() {
           </Campo>
           <Campo label="Número de documento"><input value={f.docNumber ?? ''} onChange={cambiar('docNumber')} maxLength={15} /></Campo>
         </div>
-        <Campo label="Dirección"><input value={f.address ?? ''} onChange={cambiar('address')} maxLength={120} /></Campo>
+        <div className="campo">
+          <Campo label="Dirección"><input value={f.address ?? ''} onChange={cambiar('address')} maxLength={120} /></Campo>
+          <SeleccionarEnMapa ciudad={f.city || negocio?.city} titulo="¿Dónde vives?" boton="Vivo aquí"
+            alElegir={(l) => l && setF((x) => (x ? { ...x, address: l.direccion || x.address, neighborhood: l.barrio || x.neighborhood } : x))} />
+        </div>
         <div className="fila">
           <Campo label="Barrio"><input value={f.neighborhood ?? ''} onChange={cambiar('neighborhood')} maxLength={80} /></Campo>
           <Campo label="Ciudad"><input value={f.city ?? ''} onChange={cambiar('city')} maxLength={60} /></Campo>

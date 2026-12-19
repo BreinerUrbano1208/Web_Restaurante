@@ -97,6 +97,8 @@ export interface Negocio {
   city: string;
   whatsapp: string;
   address: string;
+  /** Punto del local marcado en el mapa (null si no se ha marcado). */
+  location: { lat: number; lng: number } | null;
   /** Texto corto del horario de hoy («Hoy de 4:00 p. m. a 10:00 p. m.»). */
   hours: string;
   /** La jornada está abierta (lo que ve el personal). */
@@ -117,7 +119,7 @@ export interface Negocio {
 export interface DiaHorario { activo: boolean; abre: string; cierra: string }
 
 export interface NegocioAdmin {
-  info: { name: string; city: string; whatsapp: string; address: string };
+  info: { name: string; city: string; whatsapp: string; address: string; location: { lat: number; lng: number } | null };
   taxes: { incEnabled: boolean; incRate: number };
   paymentMethods: MetodoPago[];
   /** dias: 0 = domingo … 6 = sábado. */

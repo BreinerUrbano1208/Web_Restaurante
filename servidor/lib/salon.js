@@ -16,8 +16,9 @@ const parseId = (v) => {
 };
 const texto = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
+const punto = (i) => (Number.isFinite(i.lat) && Number.isFinite(i.lng) ? { lat: i.lat, lng: i.lng } : null);
 const vista = (c) => ({
-  info: { name: c.info.name, city: c.info.city, whatsapp: c.info.whatsapp, address: c.info.address },
+  info: { name: c.info.name, city: c.info.city, whatsapp: c.info.whatsapp, address: c.info.address, location: punto(c.info) },
   taxes: { incEnabled: c.impuestos.incEnabled, incRate: c.impuestos.incRate },
   paymentMethods: c.medios,
   schedule: c.horario,
@@ -31,7 +32,7 @@ router.get('/business', asyncH(async (req, res) => {
   const j = await pool.query('select abierta_en from jornadas where cerrada_en is null');
   const abierta = j.rowCount > 0;
   res.json({
-    name: cfg.info.name, city: cfg.info.city, whatsapp: cfg.info.whatsapp, address: cfg.info.address,
+    name: cfg.info.name, city: cfg.info.city, whatsapp: cfg.info.whatsapp, address: cfg.info.address, location: punto(cfg.info),
     hours: negocio.textoHorario(cfg),
     // open: la jornada está abierta (lo que ve el personal). online: además está dentro del horario (lo que ve el cliente).
     open: abierta, online: abierta && negocio.dentroDeHorario(cfg.horario),
@@ -63,6 +64,18 @@ router.put('/admin/business', soloAdmin, asyncH(async (req, res) => {
     if (i.name !== undefined) { nuevo.name = texto(i.name, 60); if (nuevo.name.length < 2) return error(res, 400, 'Escribe el nombre del negocio.'); }
     if (i.city !== undefined) nuevo.city = texto(i.city, 60);
     if (i.address !== undefined) nuevo.address = texto(i.address, 120);
+    if (i.location !== undefined) {
+      if (i.location === null) { nuevo.lat = null; nuevo.lng = null; } else {
+        const lat = Number(i.location?.lat);
+        const lng = Number(i.location?.lng);
+        // Solo dentro de Colombia, igual que la ubicación de los domicilios.
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -5 || lat > 14 || lng < -82 || lng > -66) {
+          return error(res, 400, 'La ubicación marcada en el mapa no es válida.');
+        }
+        nuevo.lat = Math.round(lat * 1e6) / 1e6;
+        nuevo.lng = Math.round(lng * 1e6) / 1e6;
+      }
+    }
     if (i.whatsapp !== undefined) {
       const w = texto(i.whatsapp, 30);
       if (w && !celularColombiano(w)) return error(res, 400, 'Escribe un celular colombiano válido para WhatsApp.');

@@ -233,3 +233,14 @@
   .local-cab img { width: 56px; height: 56px; }
   .perfil-tabs button { font-size: .88rem; padding: 9px 6px; }
 }
+
+/* «Seleccionar en mapa» debajo de cualquier dirección */
+.sel-mapa { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 2px; font-size: .88rem; }
+.sel-mapa button, .sel-mapa a { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 700; color: var(--turquesa); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.sel-mapa button:hover, .sel-mapa a:hover { color: var(--tinta); }
+.sel-mapa .quitar { color: var(--tinta-3); }
+.sel-mapa-ok { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-weight: 700; }
+.contacto-local .contacto-dir { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--tinta-2); font-weight: 600; text-decoration: none; }
+.contacto-local .contacto-dir svg { color: var(--turquesa); flex-shrink: 0; }
+.contacto-local .contacto-dir small { color: var(--turquesa); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.local-dato a { color: inherit; text-decoration: underline; text-decoration-color: var(--turquesa); text-underline-offset: 4px; }

@@ -6,7 +6,8 @@ const TZ = process.env.TZ_LOCAL || 'America/Bogota';
 const DIA_TIPICO = { activo: true, abre: '16:00', cierra: '22:00' };
 
 const POR_DEFECTO = {
-  info: { name: 'Mi restaurante', city: '', whatsapp: '', address: '', hours: '', closeTime: '' },
+  // lat/lng: punto del local marcado en el mapa (null si no se ha marcado).
+  info: { name: 'Mi restaurante', city: '', whatsapp: '', address: '', lat: null, lng: null, hours: '', closeTime: '' },
   // En el local no se cobra propina: tipEnabled queda siempre apagado.
   impuestos: { incEnabled: false, incRate: 8, tipEnabled: false, tipRate: 0, electronicInvoice: false },
   medios: ['EFECTIVO', 'TARJETA', 'NEQUI', 'DAVIPLATA', 'BREB'],

@@ -31,8 +31,8 @@ async function nombreDelPunto(p: Punto): Promise<Lugar | null> {
 
 const icono = L.divIcon({ className: 'pin-mapa', html: '<span></span>', iconSize: [36, 46], iconAnchor: [18, 44] });
 
-export default function MapaUbicacion({ inicial, ciudad, cerrar, listo }: {
-  inicial: Punto | null; ciudad?: string; cerrar: () => void; listo: (p: Punto, lugar: Lugar | null) => void;
+export default function MapaUbicacion({ inicial, ciudad, cerrar, listo, titulo = '¿Dónde te lo llevamos?', boton = 'Entregar aquí' }: {
+  inicial: Punto | null; ciudad?: string; titulo?: string; boton?: string; cerrar: () => void; listo: (p: Punto, lugar: Lugar | null) => void;
 }) {
   const caja = useRef<HTMLDivElement>(null);
   const mapa = useRef<L.Map | null>(null);
@@ -102,12 +102,12 @@ export default function MapaUbicacion({ inicial, ciudad, cerrar, listo }: {
   };
 
   return (
-    <Hoja titulo="¿Dónde te lo llevamos?" icono="pin" tono="coral" ancha cerrar={cerrar}
+    <Hoja titulo={titulo} icono="pin" tono="coral" ancha cerrar={cerrar}
       sub="Toca el mapa o arrastra el pin hasta tu puerta."
       pie={<>
         <button className="btn btn-borde" onClick={miUbicacion} disabled={ubicando}><Icono n="pin" size={17} /> {ubicando ? 'Buscando…' : 'Usar mi ubicación'}</button>
         <button className="btn btn-primario btn-grande" style={{ flex: 1 }} disabled={!punto} onClick={() => punto && listo(punto, lugar)}>
-          <Icono n="check" size={18} /> {punto ? 'Entregar aquí' : 'Marca un punto'}
+          <Icono n="check" size={18} /> {punto ? boton : 'Marca un punto'}
         </button>
       </>}>
       <form className="mapa-buscar" onSubmit={buscar}>
