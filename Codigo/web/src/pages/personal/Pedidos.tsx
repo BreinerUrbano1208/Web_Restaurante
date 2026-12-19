@@ -333,7 +333,13 @@ export function Cobrar({ pedido, entregar, cerrar, listo, pagina }: { pedido: Pe
 export function Despachar({ pedido, cerrar, listo, pagina }: { pedido: Pedido; cerrar: () => void; listo: (p: Pedido) => void; pagina?: boolean }) {
   const [q, setQ] = useState('');
   const [celular, setCelular] = useState('');
-  const [envio, setEnvio] = useState('');
+  const { negocio } = useNegocio();
+  const [envio, setEnvioCampo] = useState(() => { const v = pedido.deliveryFee || negocio?.delivery?.fee || 0; return v ? String(v) : ''; });
+  // El valor sugerido de Configuración llega cuando cargan los datos del negocio, si caja aún no escribió nada.
+  const tocado = useRef(false);
+  const setEnvio = (v: string) => { tocado.current = true; setEnvioCampo(v); };
+  const sugerido = negocio?.delivery?.fee ?? 0;
+  useEffect(() => { if (!tocado.current && !pedido.deliveryFee && sugerido) setEnvioCampo(String(sugerido)); }, [sugerido, pedido.deliveryFee]);
   // El pago no se pregunta al despachar: si ya estaba pagado, el pedido queda finalizado;
   // si no, sale «En camino» y se cobra al volver con «Cobrar y entregar».
   const finaliza = pedido.paid;

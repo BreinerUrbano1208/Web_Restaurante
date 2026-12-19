@@ -46,3 +46,10 @@ export const hoyISO = () => {
   const z = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 };
+
+/** "16:00" -> "4:00 p. m."; "12:00" -> "12:00 m." */
+export const hora12 = (h: string) => {
+  const [a, b] = h.split(':').map(Number);
+  if (a === 12 && b === 0) return '12:00 m.';
+  return `${a % 12 || 12}:${String(b).padStart(2, '0')} ${a < 12 ? 'a. m.' : 'p. m.'}`;
+};

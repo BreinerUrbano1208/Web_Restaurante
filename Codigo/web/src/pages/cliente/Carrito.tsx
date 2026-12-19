@@ -60,7 +60,13 @@ export default function Carrito() {
   useEffect(() => { if (!medios.includes(pago)) setPago(medios[0]); }, [medios, pago]);
 
   const esPersonal = !!sesion && sesion.role !== 'cliente';
-  const cerrado = !!negocio && !negocio.open;
+  const cerrado = !!negocio && !negocio.online;
+  // Lo que el administrador dejó activo en Configuración → Tipos de pedido.
+  const tipos = negocio?.orderTypes ?? { recoger: true, domicilio: true };
+  const entregas = ENTREGA.filter((e) => e.t === 'mesa' || tipos[e.t] !== false);
+  useEffect(() => { if (!entregas.some((e) => e.t === tipo)) setTipo(entregas[0].t); }, [entregas, tipo]);
+  const minimo = negocio?.delivery?.minimum ?? 0;
+  const faltaMinimo = tipo === 'domicilio' && minimo > 0 && carrito.total < minimo;
 
   // Qué falta en el paso de entrega (para guiar sin formularios rojos).
   const falta = (() => {
@@ -69,6 +75,7 @@ export default function Carrito() {
     if (tipo === 'domicilio' && direccion.trim().length < 5) return 'Escribe la dirección';
     if (tipo === 'domicilio' && barrio.trim().length < 2) return 'Escribe el barrio';
     if (tipo === 'mesa' && !mesa) return 'Elige tu mesa';
+    if (faltaMinimo) return `El domicilio es desde ${dinero(minimo)}`;
     return null;
   })();
 
@@ -217,11 +224,18 @@ export default function Carrito() {
               <h2>¿Cómo lo quieres?</h2>
               <p className="muted">Elige y completa tus datos.</p>
               <div className="opciones" style={{ marginBottom: 20 }}>
-                {ENTREGA.map((e) => (
+                {entregas.map((e) => (
                   <Opcion key={e.t} icono={e.icono} titulo={e.titulo} desc={e.desc} tono={e.tono} sel={tipo === e.t} onClick={() => { setTipo(e.t); setError(null); }} />
                 ))}
               </div>
 
+              {(!tipos.recoger || !tipos.domicilio) && (
+                <p className="muted chico" style={{ marginTop: -10, marginBottom: 16 }}>
+                  {!tipos.domicilio && !tipos.recoger ? 'Hoy solo recibimos pedidos en el local.' : !tipos.domicilio ? 'Hoy no hay domicilios.' : 'Hoy no hay pedidos para recoger.'}
+                </p>
+              )}
+              {faltaMinimo && <div style={{ marginBottom: 16 }}><Aviso tipo="info">El pedido mínimo para domicilio es {dinero(minimo)}. Te faltan {dinero(minimo - carrito.total)}.</Aviso></div>}
+              {tipo === 'recoger' && negocio?.address && <p className="muted chico" style={{ marginTop: -10, marginBottom: 16 }}>Recoges en {negocio.address}.</p>}
               <div className="form">
                 {tipo === 'mesa' && (
                   <>
@@ -304,7 +318,7 @@ export default function Carrito() {
               <div className="opciones">
                 {medios.map((m) => <Opcion key={m} icono={ICONO_PAGO[m]} titulo={PAGO[m]} sel={pago === m} onClick={() => setPago(m)} />)}
               </div>
-              {cerrado && <div style={{ marginTop: 16 }}><Aviso tipo="info">Estamos cerrados: podrás enviar el pedido cuando abramos.</Aviso></div>}
+              {cerrado && <div style={{ marginTop: 16 }}><Aviso tipo="info">Estamos cerrados: podrás enviar el pedido cuando abramos.{negocio?.hours ? ` Horario: ${negocio.hours.replace(/\.$/, '')}.` : ''}</Aviso></div>}
               {esPersonal && <div style={{ marginTop: 16 }}><Aviso tipo="info">Estás con una cuenta del personal. Para pedir, entra con una cuenta de cliente.</Aviso></div>}
               {error && <div style={{ marginTop: 16 }}><Aviso>{error}</Aviso></div>}
               <div className="paso-acciones">
@@ -333,7 +347,7 @@ export default function Carrito() {
             {paso >= 2 && <div className="resumen-dato"><Icono n={ICONO_PAGO[pago]} size={18} />Pago en {PAGO[pago]}</div>}
             {nota && <div className="resumen-dato"><Icono n="nota" size={18} />{nota}</div>}
             <div className="linea" style={{ marginTop: 6 }}><span className="muted">Total</span><span className="total">{dinero(carrito.total)}</span></div>
-            {tipo === 'domicilio' && paso >= 1 && <p className="muted chico">El valor del domicilio te lo confirma el restaurante.</p>}
+            {tipo === 'domicilio' && paso >= 1 && <p className="muted chico">{negocio?.delivery?.minutes ? `Llega en unos ${negocio.delivery.minutes} minutos. ` : ''}El valor del domicilio te lo confirma el restaurante.</p>}
           </div>
         </aside>
       </div>

@@ -4,6 +4,7 @@ import { cuentas } from '../../api/endpoints';
 import type { Producto } from '../../api/types';
 import Comida, { elegirComida } from '../../components/Comida';
 import Icono, { type NombreIcono } from '../../components/Icono';
+import IconoMaterial from '../../components/IconoMaterial';
 import { BuscadorSugerencias, Vitrina } from '../../components/Tienda';
 import { Aviso } from '../../components/ui';
 import { categoria } from '../../lib/categoria';
@@ -92,7 +93,7 @@ export default function Inicio() {
 
   return (
     <div className="inicio-tienda">
-      {negocio && !negocio.open && <Aviso tipo="info"><Icono n="reloj" size={18} /> Estamos cerrados ahora. Puedes mirar el menú; recibimos pedidos cuando abramos{negocio.hours ? ` (${negocio.hours})` : ''}.</Aviso>}
+      {negocio && !negocio.online && <Aviso tipo="info"><Icono n="reloj" size={18} /> Estamos cerrados ahora. Puedes mirar el menú.{negocio.hours ? ` Horario: ${negocio.hours.replace(/\.$/, '')}.` : ''}</Aviso>}
       {error && <Aviso>{error} <button className="btn btn-texto btn-chico" onClick={recargar}>Reintentar</button></Aviso>}
 
       <BuscadorSugerencias grande className="solo-movil" placeholder="¿Qué se te antoja hoy?" />
@@ -145,6 +146,17 @@ export default function Inicio() {
             <div><h2>¿Quieres ver todo?</h2><p className="muted">{tienda.todos.length} productos con filtros por categoría y precio.</p></div>
             <button className="btn btn-primario btn-grande" onClick={() => catalogo()}>Ver todo el menú <Icono n="flecha" size={18} /></button>
           </div>
+
+          {negocio && (negocio.whatsapp || negocio.address) && (
+            <section className="contacto-local" aria-label="Contacto del restaurante">
+              {negocio.address && <p><IconoMaterial n="lugar" size={20} /> {negocio.address}{negocio.city ? `, ${negocio.city}` : ''}</p>}
+              {negocio.whatsapp && (
+                <a className="btn btn-whatsapp" href={`https://wa.me/${negocio.whatsapp}`} target="_blank" rel="noopener noreferrer">
+                  <IconoMaterial n="chat" size={20} /> Escríbenos por WhatsApp
+                </a>
+              )}
+            </section>
+          )}
         </>
       )}
     </div>

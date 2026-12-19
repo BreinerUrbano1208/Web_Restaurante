@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { mensajeDe } from '../../api/client';
 import { cuentas } from '../../api/endpoints';
 import type { Usuario } from '../../api/types';
@@ -7,7 +7,9 @@ import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono from '../../components/Icono';
 import { Aviso, Campo, Cargando, Encabezado } from '../../components/ui';
 import { useDatos } from '../../lib/hooks';
+import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
+import ElLocal from './ElLocal';
 
 const TIPOS_DOC = ['CC', 'CE', 'TI', 'PAS', 'PPT', 'NIT'];
 
@@ -19,6 +21,10 @@ export default function Perfil() {
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const confirmar = useConfirmar();
+  // Dos pestañas: tus datos y los del restaurante (horario, dirección, WhatsApp…), que pone el administrador.
+  const [params, setParams] = useSearchParams();
+  const verLocal = params.get('ver') === 'local';
+  const { negocio } = useNegocio();
 
   useEffect(() => { if (datos) setF(datos); }, [datos]);
 
@@ -68,6 +74,11 @@ export default function Perfil() {
   return (
     <>
       <Encabezado titulo={`Hola, ${f.name}`} sub={f.email} />
+      <div className="tabs perfil-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={!verLocal} className={verLocal ? '' : 'sel'} onClick={() => setParams({}, { replace: true })}><Icono n="usuario" size={17} /> Mis datos</button>
+        <button type="button" role="tab" aria-selected={verLocal} className={verLocal ? 'sel' : ''} onClick={() => setParams({ ver: 'local' }, { replace: true })}><Icono n="casa" size={17} /> {negocio?.name || "Chimba e' Parche"}</button>
+      </div>
+      {verLocal ? (negocio ? <ElLocal negocio={negocio} /> : <Cargando />) : (
       <form className="tarjeta-blanca form" onSubmit={guardar} style={{ maxWidth: 760, padding: 28, borderRadius: 24 }}>
         <h2>Tus datos</h2>
         <p className="muted" style={{ marginTop: -10 }}>Los usamos para llenar tus pedidos más rápido.</p>
@@ -99,7 +110,7 @@ export default function Perfil() {
           <button className="btn btn-primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar cambios'}</button>
         </div>
       </form>
-
+      )}
     </>
   );
 }

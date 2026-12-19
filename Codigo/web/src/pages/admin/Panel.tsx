@@ -18,7 +18,7 @@ const ACCESOS: { a: string; titulo: string; desc: string; icono: NombreIcono; to
   { a: '/admin/mesas', titulo: 'Configurar mesas', desc: 'Zonas y capacidad', icono: 'mesa', tono: 7 },
   { a: '/admin/personal', titulo: 'Personal', desc: 'Cuentas del equipo', icono: 'personas', tono: 5 },
   { a: '/admin/historial', titulo: 'Historial', desc: 'Pedidos y cierres', icono: 'historial', tono: 4 },
-  { a: '/admin/negocio', titulo: 'Negocio', desc: 'Horario, pagos, impuestos', icono: 'ajustes', tono: 0 },
+  { a: '/admin/negocio', titulo: 'Configuración', desc: 'Datos del local, pagos, impuestos', icono: 'ajustes', tono: 0 },
 ];
 
 const COLUMNAS: { titulo: string; estados: Estado[]; clase: string }[] = [

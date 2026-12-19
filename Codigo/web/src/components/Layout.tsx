@@ -46,7 +46,7 @@ const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIco
     { a: '/admin/mesas', texto: 'Configurar mesas', icono: 'ajustes' },
     { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
     { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
-    { a: '/admin/negocio', texto: 'Negocio', icono: 'ajustes' },
+    { a: '/admin/negocio', texto: 'Configuración', icono: 'ajustes' },
   ],
 };
 
@@ -65,7 +65,7 @@ const MENU_ADMIN: { grupo: string | null; enlaces: { a: string; texto: string; i
     { a: '/admin/mesas', texto: 'Configurar mesas', icono: 'mesa' },
     { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
     { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
-    { a: '/admin/negocio', texto: 'Negocio', icono: 'ajustes' },
+    { a: '/admin/negocio', texto: 'Configuración', icono: 'ajustes' },
   ] },
 ];
 
@@ -132,8 +132,8 @@ export default function Layout() {
             <img className="marca-logo" src="/logo-chimba.png" alt="" width={40} height={40} />
             <NombreMarca nombre={negocio?.name || "Chimba e' Parche"} />
             {negocio && (
-              <span className={`punto ${negocio.open ? 'abierto' : 'cerrado'}`}>
-                {negocio.open ? 'Abierto' : 'Cerrado'}
+              <span className={`punto ${(esCliente ? negocio.online : negocio.open) ? 'abierto' : 'cerrado'}`}>
+                {(esCliente ? negocio.online : negocio.open) ? 'Abierto' : 'Cerrado'}
               </span>
             )}
           </NavLink>

@@ -221,6 +221,20 @@ router.post('/orders', soloCliente, limitePedidos, asyncH(async (req, res) => {
     }
     const jornadaId = jor.rows[0].id;
 
+    // Lo que el administrador dejó en Configuración: tipos de pedido y horario de la tienda en línea.
+    const cfg = await negocio.leerTodo(client);
+    if (b.type !== 'mesa') {
+      if (cfg.tipos[b.type] === false) {
+        await client.query('rollback');
+        return error(res, 409, b.type === 'domicilio' ? 'Hoy no estamos recibiendo domicilios.' : 'Hoy no estamos recibiendo pedidos para llevar.');
+      }
+      if (!negocio.dentroDeHorario(cfg.horario)) {
+        await client.query('rollback');
+        const h = negocio.textoHorario(cfg);
+        return error(res, 409, `Ya no estamos recibiendo pedidos en línea.${h ? ` Horario: ${h}${h.endsWith('.') ? '' : '.'}` : ''}`);
+      }
+    }
+
     let meseroNombre = null;
     if (mesa !== null) {
       const m = await client.query(
@@ -239,6 +253,11 @@ router.post('/orders', soloCliente, limitePedidos, asyncH(async (req, res) => {
       return error(res, prep.fallo[0], prep.fallo[1]);
     }
     const total = prep.total;
+    const minimo = Number(cfg.domicilios.minimo) || 0;
+    if (b.type === 'domicilio' && minimo > 0 && total < minimo) {
+      await client.query('rollback');
+      return error(res, 400, `El pedido mínimo para domicilio es $${minimo.toLocaleString('es-CO')}.`);
+    }
 
     const ped = await client.query(
       `insert into pedidos (nombre_cliente, celular, tipo, numero_mesa, direccion, barrio, observaciones, total, estado, metodo_pago,

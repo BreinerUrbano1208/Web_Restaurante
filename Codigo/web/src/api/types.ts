@@ -96,22 +96,34 @@ export interface Negocio {
   name: string;
   city: string;
   whatsapp: string;
+  address: string;
+  /** Texto corto del horario de hoy («Hoy de 4:00 p. m. a 10:00 p. m.»). */
   hours: string;
-  closeTime: string;
+  /** La jornada está abierta (lo que ve el personal). */
   open: boolean;
+  /** Además está dentro del horario: los clientes pueden pedir en línea. */
+  online: boolean;
   incEnabled: boolean;
   incRate: number;
   tipEnabled: boolean;
   tipRate: number;
   paymentMethods: MetodoPago[];
-  messages: Record<string, string>;
+  orderTypes: { recoger: boolean; domicilio: boolean };
+  delivery: { fee: number; minimum: number; minutes: number };
+  /** Horario de la semana (0 = domingo); null si el local no usa horario. */
+  schedule: DiaHorario[] | null;
 }
 
+export interface DiaHorario { activo: boolean; abre: string; cierra: string }
+
 export interface NegocioAdmin {
-  info: { name: string; city: string; whatsapp: string; hours: string; closeTime: string };
-  taxes: { incEnabled: boolean; incRate: number; tipEnabled: boolean; tipRate: number; electronicInvoice: boolean };
+  info: { name: string; city: string; whatsapp: string; address: string };
+  taxes: { incEnabled: boolean; incRate: number };
   paymentMethods: MetodoPago[];
-  messages: Record<string, string>;
+  /** dias: 0 = domingo … 6 = sábado. */
+  schedule: { usar: boolean; dias: DiaHorario[] };
+  orderTypes: { recoger: boolean; domicilio: boolean };
+  delivery: { fee: number; minimum: number; minutes: number };
 }
 
 export interface MesaPublica {
