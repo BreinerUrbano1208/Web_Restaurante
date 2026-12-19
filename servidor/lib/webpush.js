@@ -83,7 +83,7 @@ function avisarRoles(roles, { titulo, texto, datos }) {
   (async () => {
     const { rows } = await pool.query('select * from suscripciones_web where rol = any($1::text[])', [roles]);
     await Promise.all(roles.map((rol) => enviarA(rows.filter((r) => r.rol === rol),
-      { title: titulo, body: texto, url: datos?.tipo === 'llamado' ? '/salon' : INICIO[rol] || '/', tag: datos?.pedidoId ? `pedido-${datos.pedidoId}` : datos?.tipo })));
+      { title: titulo, body: texto, fijo: true, url: datos?.tipo === 'llamado' ? '/salon' : INICIO[rol] || '/', tag: datos?.pedidoId ? `pedido-${datos.pedidoId}` : datos?.tipo })));
   })().catch((e) => console.error('push web roles:', e.message));
 }
 
@@ -96,7 +96,7 @@ function avisarUsuario(uid, { titulo, texto, datos }) {
     const url = rows[0].rol === 'cliente'
       ? (datos?.pedidoId ? `/mis-pedidos?pedido=${datos.pedidoId}` : '/mis-pedidos')
       : datos?.tipo === 'llamado' ? '/salon' : INICIO[rows[0].rol] || '/';
-    await enviarA(rows, { title: titulo, body: texto, url, tag: datos?.pedidoId ? `pedido-${datos.pedidoId}` : datos?.tipo });
+    await enviarA(rows, { title: titulo, body: texto, fijo: rows[0].rol !== 'cliente', url, tag: datos?.pedidoId ? `pedido-${datos.pedidoId}` : datos?.tipo });
   })().catch((e) => console.error('push web usuario:', e.message));
 }
 

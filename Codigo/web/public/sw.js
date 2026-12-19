@@ -5,12 +5,17 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  // Suena y vibra aunque la pantalla esté apagada (usa el tono de notificación del celular).
+  // Al personal el aviso se le queda en pantalla hasta que lo toquen o lo quiten.
   e.waitUntil(self.registration.showNotification(d.title || 'Novedades de tu pedido', {
     body: d.body || '',
-    icon: '/favicon.svg',
-    badge: '/favicon.svg',
+    icon: '/icono-192.png',
     tag: d.tag || undefined,
     renotify: !!d.tag,
+    silent: false,
+    vibrate: [400, 150, 400, 150, 400],
+    requireInteraction: !!d.fijo,
+    timestamp: Date.now(),
     data: { url: d.url || '/' },
   }));
 });
