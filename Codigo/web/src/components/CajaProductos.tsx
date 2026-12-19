@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { publico } from '../api/endpoints';
 import type { Personalizacion, Producto } from '../api/types';
 import { categoria, ordenCategorias } from '../lib/categoria';
@@ -21,6 +21,21 @@ export default function CajaProductos({ agregar, cuantos }: {
   const [buscar, setBuscar] = useState('');
   const [cat, setCat] = useState('Todo');
   const [eligiendo, setEligiendo] = useState<Producto | null>(null);
+  // En PC, la caja ocupa justo lo que queda de pantalla: así solo se desliza la cuadrícula de productos.
+  const caja = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const pos = caja.current?.parentElement;
+    if (!pos || !pos.classList.contains('caja-pos')) return;
+    const medir = () => {
+      const arriba = pos.getBoundingClientRect().top + window.scrollY;
+      pos.style.setProperty('--alto-caja', `${Math.max(420, window.innerHeight - arriba - 18)}px`);
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(document.body);
+    window.addEventListener('resize', medir);
+    return () => { ro.disconnect(); window.removeEventListener('resize', medir); };
+  }, []);
 
   const cats = useMemo(() => ['Todo', ...[...new Set((productos ?? []).map((p) => p.category))].sort(ordenCategorias)], [productos]);
   const visibles = useMemo(() => (productos ?? []).filter((p) =>
@@ -28,7 +43,7 @@ export default function CajaProductos({ agregar, cuantos }: {
     .sort((a, b) => ordenCategorias(a.category, b.category)), [productos, buscar, cat]);
 
   return (
-    <section className="caja-productos" aria-label="Productos">
+    <section ref={caja} className="caja-productos" aria-label="Productos">
       <div className="caja-filtros">
         <label className="buscador"><Icono n="buscar" size={18} /><input type="search" placeholder="Busca salchipapas, perros, hamburguesas…" value={buscar} onChange={(e) => setBuscar(e.target.value)} /></label>
         <div className="chips chips-lado" style={{ marginBottom: 0 }} ref={deslizarCats}>

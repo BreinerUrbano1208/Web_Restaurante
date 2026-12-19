@@ -92,6 +92,14 @@
 .caja-cobrar.confirmar { background: var(--ok); color: var(--superficie); }
 .caja-pie { text-align: center; margin-top: 6px; }
 
+/* En PC solo se desliza la cuadrícula de productos: el buscador, las categorías y la cuenta quedan quietos. */
+@media (min-width: 901px) {
+  .caja-pos > .caja-productos { height: var(--alto-caja, calc(100dvh - 136px)); display: flex; flex-direction: column; min-height: 0; }
+  .caja-pos > .caja-cuenta { max-height: var(--alto-caja, calc(100dvh - 136px)); }
+  .caja-pos > .caja-productos .caja-filtros { position: static; }
+  .caja-pos > .caja-productos .caja-grid { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start;
+    margin: 0 -6px; padding: 4px 6px 18px; scrollbar-gutter: stable; }
+}
 /* ---------- Tablet y celular ---------- */
 @media (max-width: 1100px) {
   .caja-pos { grid-template-columns: minmax(0, 1fr) 380px; }
