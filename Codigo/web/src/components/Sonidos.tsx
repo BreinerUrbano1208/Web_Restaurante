@@ -4,14 +4,14 @@ import type { Novedad, Rol } from '../api/types';
 import Icono from './Icono';
 
 // Audios del restaurante (public/sonidos). Suenan con la web abierta, en cualquier pantalla del personal.
-const AUDIOS = ['cancelado', 'cocina', 'domicilio', 'nuevo-pedido', 'mesa'] as const;
+const AUDIOS = ['cancelado', 'cocina', 'domicilio', 'nuevo-pedido', 'listo'] as const;
 type Audio = (typeof AUDIOS)[number];
 const CADA_MS = 5000;
 
 // Vibración de cada aviso (ms: vibra, pausa, vibra…), para reconocerlo sin mirar. Solo Android: iPhone no deja vibrar a las webs.
 const DOS_CORTAS = [200, 120, 200];
 const VIBRACION: Record<Audio, number[]> = {
-  cancelado: [900], cocina: DOS_CORTAS, domicilio: DOS_CORTAS, 'nuevo-pedido': DOS_CORTAS, mesa: [200, 120, 200, 120, 200],
+  cancelado: [900], cocina: DOS_CORTAS, domicilio: DOS_CORTAS, 'nuevo-pedido': DOS_CORTAS, listo: [200, 120, 200, 120, 200],
 };
 const vibrar = (lista: Audio[]) => {
   if (!lista.length || !('vibrate' in navigator)) return;
@@ -32,7 +32,7 @@ function queSuena(rol: Rol, antes: Map<number, Novedad>, ahora: Novedad[]): Audi
       // Lo que toma el mismo cajero no le suena a él.
       if (rol === 'cajero' && p.takenByRole !== 'cajero') suenan.add(p.type === 'domicilio' ? 'domicilio' : 'nuevo-pedido');
     }
-    if (p.status === 'LISTO' && p.type === 'mesa' && previo?.status !== 'LISTO' && (rol === 'mesero' || rol === 'cajero')) suenan.add('mesa');
+    if (p.status === 'LISTO' && p.type === 'mesa' && previo?.status !== 'LISTO' && (rol === 'mesero' || rol === 'cajero')) suenan.add('listo');
   }
   return AUDIOS.filter((a) => suenan.has(a));
 }

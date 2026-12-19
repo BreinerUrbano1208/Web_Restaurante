@@ -1,11 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { publico, salon } from '../api/endpoints';
-import type { MetodoPago, Personalizacion, Producto } from '../api/types';
+import type { MetodoPago, Pedido, Personalizacion, Producto } from '../api/types';
 import { categoria, ordenCategorias } from '../lib/categoria';
-import { dinero, METODOS, numPedido, PAGO } from '../lib/format';
+import { dinero, numPedido } from '../lib/format';
 import { useAccion, useDatos } from '../lib/hooks';
 import { claveDe, esPersonalizable, exigeEleccion, extraDe } from '../lib/personalizar';
-import { useNegocio } from '../state/negocio';
 import { avisar } from './Avisos';
 import ElegirOpciones from './ElegirOpciones';
 import Frases from './Frases';
@@ -20,25 +19,37 @@ export type Destino = { tipo: 'mesa'; mesa: number } | { tipo: 'recoger' | 'domi
 
 // El personal toma un pedido: busca productos, los personaliza y lo manda a cocina.
 // Para llevar y domicilio además piden los datos del cliente.
-export default function TomarPedido({ destino, cerrar, listo }: { destino: Destino; cerrar: () => void; listo: () => void }) {
+// Con «editar» se abre lleno con un pedido para llevar o domicilio que ya existe y, al guardar, lo reemplaza.
+export default function TomarPedido({ destino, editar, cerrar, listo }: { destino: Destino; editar?: Pedido; cerrar: () => void; listo: () => void }) {
   const deslizarCats = useDeslizarLado<HTMLDivElement>();
   const { datos: productos } = useDatos(publico.productos);
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [eligiendo, setEligiendo] = useState<Producto | null>(null);
-  const [nota, setNota] = useState('');
+  const [nota, setNota] = useState(editar?.note ?? '');
   const [buscar, setBuscar] = useState('');
   const [cat, setCat] = useState('Todo');
   const [error, setError] = useState<string | null>(null);
   const fuera = destino.tipo !== 'mesa';
   const domicilio = destino.tipo === 'domicilio';
-  const { negocio } = useNegocio();
-  const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
-  const [nombre, setNombre] = useState('');
-  const [celular, setCelular] = useState('');
-  const [direccion, setDireccion] = useState('');
-  const [barrio, setBarrio] = useState('');
-  const [elegido, setElegido] = useState<MetodoPago | null>(null);
-  const pago = elegido && medios.includes(elegido) ? elegido : medios[0];
+  const [nombre, setNombre] = useState(editar?.customerName ?? '');
+  const [celular, setCelular] = useState(editar?.phone ?? '');
+  const [direccion, setDireccion] = useState(editar?.address ?? '');
+  const [barrio, setBarrio] = useState(editar?.neighborhood ?? '');
+  // La forma de pago no se pregunta aquí: se elige al cobrar (o en «Cobrar antes de servir»). Al editar se conserva la que tenía.
+  const pago: MetodoPago = editar?.paymentMethod ?? 'EFECTIVO';
+  // Al editar, los productos del pedido se cargan en cuanto llega el menú. Los que ya no están disponibles se avisan.
+  const [cargado, setCargado] = useState(!editar);
+  const [faltantes, setFaltantes] = useState<string[]>([]);
+  useEffect(() => {
+    if (cargado || !editar || !productos) return;
+    const ls: Linea[] = [];
+    const sin: string[] = [];
+    for (const it of editar.items) {
+      const p = productos.find((x) => x.id === it.productId);
+      if (p) ls.push({ p, n: it.quantity, extra: it.custom ?? null }); else sin.push(it.name);
+    }
+    setLineas(ls); setFaltantes(sin); setCargado(true);
+  }, [cargado, editar, productos]);
   const { ocupado, ejecutar } = useAccion();
 
   const cats = useMemo(() => ['Todo', ...[...new Set((productos ?? []).map((p) => p.category))].sort(ordenCategorias)], [productos]);
@@ -74,7 +85,13 @@ export default function TomarPedido({ destino, cerrar, listo }: { destino: Desti
     if (falta) { setError(falta); return; }
     setError(null);
     ejecutar(async () => {
-      if (destino.tipo === 'mesa') {
+      if (editar) {
+        const p = await salon.editarFuera(editar.id, {
+          customerName: nombre.trim(), phone: celular.trim(), paymentMethod: pago, note: nota.trim(), items,
+          ...(domicilio ? { address: direccion.trim(), neighborhood: (barrio ?? '').trim() } : {}),
+        });
+        avisar(`Pedido ${numPedido(p.id)} actualizado. Cocina ya ve el cambio`);
+      } else if (destino.tipo === 'mesa') {
         await salon.pedirEnMesa(destino.mesa, items, nota);
         avisar(`Pedido enviado a cocina para la mesa ${destino.mesa}`);
       } else {
@@ -89,18 +106,19 @@ export default function TomarPedido({ destino, cerrar, listo }: { destino: Desti
   };
 
   return (
-    <Hoja titulo={destino.tipo === 'mesa' ? `Pedido para la mesa ${destino.mesa}` : domicilio ? 'Nuevo domicilio' : 'Nuevo pedido para llevar'}
+    <Hoja titulo={editar ? `Editar pedido ${numPedido(editar.id)}` : destino.tipo === 'mesa' ? `Pedido para la mesa ${destino.mesa}` : domicilio ? 'Nuevo domicilio' : 'Nuevo pedido para llevar'}
       icono={destino.tipo === 'mesa' ? 'mesa' : domicilio ? 'moto' : 'bolsa'} ancha cerrar={cerrar}
       pie={<>
         {/* El aviso va junto al botón: dentro del formulario quedaría escondido al hacer scroll. */}
         {error
           ? <span className="falta-dato" role="alert"><Icono n="alerta" size={16} /> {error}</span>
           : <span className="muted" style={{ marginRight: 'auto', alignSelf: 'center' }}>{unidades ? `${unidades} ${unidades === 1 ? 'producto' : 'productos'}` : 'Elige productos'}</span>}
-        <button className="btn btn-primario btn-grande" disabled={ocupado || !items.length} onClick={enviar}>
-          <Icono n="fuego" size={18} /> Enviar a cocina · {dinero(total)}
+        <button className="btn btn-primario btn-grande" disabled={ocupado || !items.length || !cargado} onClick={enviar}>
+          <Icono n={editar ? 'check' : 'fuego'} size={18} /> {editar ? 'Guardar cambios' : 'Enviar a cocina'} · {dinero(total)}
         </button>
       </>}>
       <div className="form">
+        {faltantes.length > 0 && <p className="falta-dato" role="alert"><Icono n="alerta" size={16} /> Ya no está disponible: {faltantes.join(', ')}. Al guardar, sale del pedido.</p>}
         {fuera && (
           <>
             <div className="fila">
@@ -113,12 +131,6 @@ export default function TomarPedido({ destino, cerrar, listo }: { destino: Desti
                 <Campo label="Barrio o conjunto"><input value={barrio} onChange={(e) => setBarrio(e.target.value)} maxLength={80} autoComplete="off" /></Campo>
               </div>
             )}
-            <div className="campo">
-              <span className="campo-label">¿Cómo va a pagar?</span>
-              <div className="chips" style={{ marginBottom: 0 }}>
-                {medios.map((m) => <button key={m} type="button" aria-pressed={pago === m} className={pago === m ? 'sel' : ''} onClick={() => setElegido(m)}>{PAGO[m]}</button>)}
-              </div>
-            </div>
           </>
         )}
         {/* Buscar y categorías quedan fijos arriba mientras se desliza la lista de productos. */}

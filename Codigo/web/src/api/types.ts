@@ -69,6 +69,8 @@ export interface Pedido {
   cancelReason: string | null;
   courier: { code: string; name: string; phone: string; departedAt: number | null } | null;
   servedAt: number | null;
+  /** Cuándo pasó a la plancha (EN_PREPARACION). */
+  prepStartedAt?: number | null;
   tip: number;
   inc: number;
   /** Lo que el cliente pagó por el domicilio junto con el pedido: entra a la caja, pero no es venta. */

@@ -5,6 +5,7 @@ import './index.css';
 import './flujos.css';
 import './tienda.css';
 import './marca.css';
+import './caja.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

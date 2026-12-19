@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { admin, pedidos, publico } from '../../api/endpoints';
-import type { Estado, MetodoPago, Pedido, Repartidor, TipoPedido } from '../../api/types';
+import type { MetodoPago, Pedido, Repartidor, TipoPedido } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
-import GrupoMesa from '../../components/GrupoMesa';
-import PedidoCard, { enlaceMapa } from '../../components/PedidoCard';
-import { Aviso, Campo, CampoDinero, Hoja, Opcion, Vacio } from '../../components/ui';
-import { dinero, METODOS, PAGO, numPedido } from '../../lib/format';
+import Frases from '../../components/Frases';
+import { enlaceMapa } from '../../components/PedidoCard';
+import { Aviso, Campo, CampoDinero, EstadoBadge, Hoja, Opcion, Vacio } from '../../components/ui';
+import { dinero, dondeEs, hace, hora, METODOS, minutosDesde, PAGO, numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
-import { agruparPorMesa, esAgregado, mesaCompleta, otrosDeMesa } from '../../lib/mesas';
-import { porSalida } from '../../lib/ordenPedidos';
+import { agruparPorMesa, esAgregado } from '../../lib/mesas';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
 
@@ -23,13 +22,18 @@ const FILTROS: { f: Filtro; texto: string; icono: NombreIcono }[] = [
   { f: 'domicilio', texto: 'Domicilio', icono: 'moto' },
   { f: 'mesa', texto: 'Mesas', icono: 'mesa' },
 ];
-const CARRILES: { estado: Estado; titulo: string; icono: NombreIcono; tono: number }[] = [
-  { estado: 'LISTO', titulo: 'Listos: entregar o despachar', icono: 'check', tono: 2 },
-  { estado: 'EN_CAMINO', titulo: 'En camino', icono: 'moto', tono: 5 },
-  { estado: 'RECIBIDO', titulo: 'Recibidos', icono: 'campana', tono: 4 },
-  { estado: 'EN_PREPARACION', titulo: 'En la plancha', icono: 'fuego', tono: 0 },
-];
+const ICONO_TIPO: Record<TipoPedido, NombreIcono> = { recoger: 'bolsa', domicilio: 'moto', mesa: 'mesa' };
 
+/** Bandeja: arriba lo que la caja tiene que hacer ya; abajo lo que sigue en cocina y lo ya servido. */
+type Seccion = { clave: string; titulo: string; icono: NombreIcono; ayuda: string; urgente?: boolean; plegable?: boolean; de: (p: Pedido) => boolean };
+const SECCIONES: Seccion[] = [
+  { clave: 'ahora', titulo: 'Para hacer ahora', icono: 'check', ayuda: 'El que más lleva esperando, primero', urgente: true,
+    de: (p) => p.status === 'EN_CAMINO' || (p.status === 'LISTO' && !p.servedAt) },
+  { clave: 'cocina', titulo: 'En cocina', icono: 'fuego', ayuda: 'Recibidos y en la plancha', plegable: true,
+    de: (p) => p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION' },
+  { clave: 'servidos', titulo: 'Ya servidos en mesa', icono: 'mesa', ayuda: 'Se cobran desde la cuenta de la mesa', plegable: true,
+    de: (p) => p.status === 'LISTO' && !!p.servedAt },
+];
 /** Menú "Más" con las acciones secundarias de un pedido. */
 function MenuMas({ children }: { children: (cerrar: () => void) => ReactNode }) {
   const [abierto, setAbierto] = useState(false);
@@ -61,8 +65,12 @@ export default function Pedidos() {
   // Desde Salón se llega con ?tipo=recoger o ?tipo=domicilio.
   const tipo = useSearchParams()[0].get('tipo');
   const [filtro, setFiltro] = useState<Filtro>(() => FILTROS.find((x) => x.f === tipo)?.f ?? 'todos');
-  const [despachar, setDespachar] = useState<Pedido | null>(null);
-  const [cobrar, setCobrar] = useState<{ p: Pedido; entregar: boolean } | null>(null);
+  // Cobrar y despachar se hacen en Mesas: la cuenta de la mesa, o el pedido dentro de Para llevar o Domicilios.
+  const navegar = useNavigate();
+  const abrir = (p: Pedido) => navegar(p.type === 'mesa' ? `/mesa/${p.tableNumber}` : `/fuera/${p.type}/${p.id}`);
+  // En el celular "En cocina" empieza plegado para que lo urgente quede a la vista.
+  const [plegadas, setPlegadas] = useState<Set<string>>(() => new Set(window.matchMedia('(max-width: 760px)').matches ? ['cocina', 'servidos'] : ['servidos']));
+  const [abiertos, setAbiertos] = useState<Set<number>>(() => new Set());
 
   const reemplazar = (n: Pedido) => setDatos((ds) => (ds ?? []).map((x) => (x.id === n.id ? n : x))
     .filter((x) => !['ENTREGADO', 'CANCELADO'].includes(x.status)));
@@ -85,19 +93,72 @@ export default function Pedidos() {
   const principal = (p: Pedido) => {
     const b = (texto: string, icono: NombreIcono, fn: () => void, clase = 'btn-primario') =>
       <button className={`btn ${clase}`} style={{ minHeight: 44 }} disabled={ocupado} onClick={fn}><Icono n={icono} size={18} /> {texto}</button>;
-    // Ya le llegó a cocina como nuevo: es cocina quien lo pasa a la plancha.
-    if (p.status === 'RECIBIDO') return <button className="btn btn-suave" style={{ minHeight: 44 }} disabled><Icono n="reloj" size={18} /> Esperando a cocina</button>;
-    if (p.status === 'EN_PREPARACION') return b('Marcar listo', 'check', () => hacer(p, () => pedidos.cambiarEstado(p.id, 'LISTO'), `${numPedido(p.id)} listo`), 'btn-suave');
-    if (p.status === 'LISTO' && p.type === 'domicilio' && puedeCaja) return b('Despachar', 'moto', () => setDespachar(p));
+    // Los estados de cocina (empezar, listo) solo los cambia cocina. Cobrar antes de tiempo va en el menú «…».
+    if (p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION') {
+      return <button className="btn btn-suave" style={{ minHeight: 44 }} disabled><Icono n={p.status === 'RECIBIDO' ? 'reloj' : 'fuego'} size={18} /> {p.status === 'RECIBIDO' ? 'Esperando a cocina' : 'En la plancha'}</button>;
+    }
+    if (p.status === 'LISTO' && p.type === 'domicilio' && puedeCaja) return b('Despachar', 'moto', () => abrir(p));
     if (p.status === 'LISTO' && p.type === 'mesa' && !p.servedAt) return b('Ya se sirvió', 'mesa', () => hacer(p, () => pedidos.servido(p.id), `Mesa ${p.tableNumber} servida`));
     if ((p.status === 'LISTO' && p.type === 'recoger') || p.status === 'EN_CAMINO') {
       if (p.paid) return b('Entregado', 'check', () => hacer(p, () => pedidos.cambiarEstado(p.id, 'ENTREGADO'), `${numPedido(p.id)} entregado`));
-      if (puedeCaja) return b(`Cobrar y entregar · ${dinero(p.total)}`, 'billete', () => setCobrar({ p, entregar: true }));
+      if (puedeCaja) return b(`Cobrar y entregar · ${dinero(p.total)}`, 'billete', () => abrir(p));
       return <button className="btn btn-suave" style={{ minHeight: 44 }} disabled><Icono n="billete" size={18} /> Falta que caja cobre</button>;
     }
-    if (p.type === 'mesa') return <Link className="btn btn-suave" style={{ minHeight: 44 }} to={`/mesa/${p.tableNumber}`}><Icono n="cuenta" size={18} /> Cuenta de la mesa</Link>;
+    if (p.type === 'mesa') return b(`Cobrar mesa ${p.tableNumber}`, 'billete', () => abrir(p));
     return null;
   };
+
+  /** Acciones secundarias del menú "Más" (las mismas de antes). */
+  const opciones = (p: Pedido, cerrar: () => void) => (
+    <>
+      {p.type === 'mesa' && <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {p.tableNumber}</Link>}
+      {p.phone && <a href={`tel:${p.phone}`} onClick={cerrar}><Icono n="celular" size={17} /> Llamar al cliente</a>}
+      {puedeCaja && p.type !== 'mesa' && !p.paid && (
+        <button onClick={() => { cerrar(); abrir(p); }}><Icono n="billete" size={17} /> {['RECIBIDO', 'EN_PREPARACION'].includes(p.status) ? 'Cobrar antes de servir' : 'Ya pagó: confirmar pago'}</button>
+      )}
+      {puedeCaja && p.type !== 'mesa' && (
+        <>
+          <hr />
+          <span className="muted chico" style={{ padding: '4px 12px', display: 'block' }}>Cambiar forma de pago</span>
+          {METODOS.map((m: MetodoPago) => (
+            <button key={m} disabled={ocupado} onClick={() => { cerrar(); if (m !== p.paymentMethod) hacer(p, () => pedidos.cambiarPago(p.id, m), `Pago cambiado a ${PAGO[m]}`); }}>
+              <Icono n={m === p.paymentMethod ? 'check' : 'tarjeta'} size={17} /> {PAGO[m]}
+            </button>
+          ))}
+        </>
+      )}
+      {puedeCaja && ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status) && (
+        <><hr /><button className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido</button></>
+      )}
+    </>
+  );
+
+  /** Una mesa con varios pedidos va en una sola fila: el botón actúa sobre todos. */
+  const principalGrupo = (ps: Pedido[]) => {
+    if (ps.length === 1) return principal(ps[0]);
+    const mesa = ps[0].tableNumber;
+    if (ps.some((p) => p.status === 'RECIBIDO')) return principal(ps.find((p) => p.status === 'RECIBIDO')!);
+    if (ps.some((p) => p.status === 'EN_PREPARACION')) return principal(ps.find((p) => p.status === 'EN_PREPARACION')!);
+    const faltan = ps.filter((p) => p.status === 'LISTO' && !p.servedAt);
+    if (faltan.length) return (
+      <button className="btn btn-primario" style={{ minHeight: 44 }} disabled={ocupado} onClick={() => ejecutar(async () => {
+        const rs = await Promise.allSettled(faltan.map((p) => pedidos.servido(p.id)));
+        for (const x of rs) if (x.status === 'fulfilled') reemplazar(x.value);
+        if (rs.some((x) => x.status === 'rejected')) throw new Error(`No se pudo marcar todo lo de la mesa ${mesa}. Intenta de nuevo.`);
+        avisar(`Mesa ${mesa} servida`);
+      })}><Icono n="mesa" size={18} /> Ya se sirvió</button>
+    );
+    return principal(ps[0]);
+  };
+  const opcionesGrupo = (ps: Pedido[], cerrar: () => void) => ps.length === 1 ? opciones(ps[0], cerrar) : (
+    <>
+      <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {ps[0].tableNumber}</Link>
+      {puedeCaja && ps.some((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)) && <hr />}
+      {puedeCaja && ps.filter((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)).map((p) => (
+        <button key={p.id} className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido {numPedido(p.id)}</button>
+      ))}
+    </>
+  );
 
   const total = lista.reduce((s, p) => s + p.total, 0);
 
@@ -125,67 +186,103 @@ export default function Pedidos() {
       {cargando && !datos && <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="esqueleto" style={{ height: 240 }} />)}</div>}
       {datos && lista.length === 0 && <Vacio icono="bolsa"><strong>No hay pedidos activos</strong>Cuando entre uno, suena un aviso.</Vacio>}
 
-      {CARRILES.map((c) => {
-        const ps = lista.filter((p) => p.status === c.estado);
-        if (c.estado === 'LISTO') ps.sort(porSalida);
+      {SECCIONES.map((s) => {
+        const ps = lista.filter(s.de);
+        const grupos = agruparPorMesa(ps);
         if (!ps.length) return null;
+        const abierta = !s.plegable || !plegadas.has(s.clave);
         return (
-          <section key={c.estado} className="carril">
-            <h2><span className={`opcion-ico tono-${c.tono}`} style={{ width: 34, height: 34, borderRadius: 11 }}><Icono n={c.icono} size={17} /></span>{c.titulo}<span className="cuenta" style={{ fontSize: '.8rem' }}>{ps.length}</span></h2>
-            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))' }}>
-              {agruparPorMesa(ps).map((g) => (
-                <GrupoMesa key={g[0].id} mesa={g[0].tableNumber} cuantos={g.length} completa={mesaCompleta(g[0], datos ?? [])}>{g.map((p) => (
-                <PedidoCard key={p.id} p={p} agregado={esAgregado(p, datos ?? [])} otros={otrosDeMesa(p, datos ?? [])}>
-                  <div className="pie-pedido" style={{ width: '100%' }}>
-                    {principal(p)}
-                    <MenuMas>
-                      {(cerrar) => (
-                        <>
-                          {p.type === 'mesa' && <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {p.tableNumber}</Link>}
-                          {p.phone && <a href={`tel:${p.phone}`} onClick={cerrar}><Icono n="celular" size={17} /> Llamar al cliente</a>}
-                          {p.status === 'RECIBIDO' && (
-                            <button disabled={ocupado} onClick={() => { cerrar(); hacer(p, () => pedidos.cambiarEstado(p.id, 'EN_PREPARACION'), `${numPedido(p.id)} a la plancha`); }}><Icono n="fuego" size={17} /> Cocina ya lo empezó</button>
-                          )}
-                          {puedeCaja && p.type !== 'mesa' && !p.paid && (
-                            <button onClick={() => { cerrar(); setCobrar({ p, entregar: p.status === 'EN_CAMINO' }); }}><Icono n="billete" size={17} /> Ya pagó: confirmar pago</button>
-                          )}
-                          {puedeCaja && p.type !== 'mesa' && (
-                            <>
-                              <hr />
-                              <span className="muted chico" style={{ padding: '4px 12px', display: 'block' }}>Cambiar forma de pago</span>
-                              {METODOS.map((m: MetodoPago) => (
-                                <button key={m} disabled={ocupado} onClick={() => { cerrar(); if (m !== p.paymentMethod) hacer(p, () => pedidos.cambiarPago(p.id, m), `Pago cambiado a ${PAGO[m]}`); }}>
-                                  <Icono n={m === p.paymentMethod ? 'check' : 'tarjeta'} size={17} /> {PAGO[m]}
-                                </button>
-                              ))}
-                            </>
-                          )}
-                          {puedeCaja && ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status) && (
-                            <><hr /><button className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido</button></>
-                          )}
-                        </>
-                      )}
-                    </MenuMas>
-                  </div>
-                </PedidoCard>
-                ))}</GrupoMesa>
-              ))}
-            </div>
+          <section key={s.clave} className={`bandeja ${s.urgente ? 'urgente' : ''}`}>
+            <button type="button" className="bandeja-cabeza" disabled={!s.plegable} aria-expanded={abierta}
+              onClick={() => setPlegadas((x) => { const n = new Set(x); if (n.has(s.clave)) n.delete(s.clave); else n.add(s.clave); return n; })}>
+              <Icono n={s.icono} size={19} />
+              <strong>{s.titulo}</strong>
+              <span className="bandeja-n">{grupos.length}</span>
+              <span className="bandeja-ayuda">{s.ayuda}</span>
+              {s.plegable && <span className="bandeja-flecha"><Icono n="abajo" size={16} /></span>}
+            </button>
+            {abierta && (
+              <div className="bandeja-tabla" role="table">
+                <div className="bandeja-titulos" role="row">
+                  <span>Pedido</span><span>Cliente</span><span>Tiempo</span><span>Estado</span><span>Pago</span><span className="der">Total</span><span className="der">Acción</span>
+                </div>
+                {grupos.map((g) => (
+                  <Fila key={g.map((p) => p.id).join('-')} ps={g} agregados={new Set(g.filter((p) => esAgregado(p, datos ?? [])).map((p) => p.id))} abierta={abiertos.has(g[0].id)}
+                    alternar={() => setAbiertos((x) => { const n = new Set(x); if (n.has(g[0].id)) n.delete(g[0].id); else n.add(g[0].id); return n; })}>
+                    {principalGrupo(g)}
+                    <MenuMas>{(cerrar) => opcionesGrupo(g, cerrar)}</MenuMas>
+                  </Fila>
+                ))}
+              </div>
+            )}
           </section>
         );
       })}
 
-      {cobrar && (
-        <Cobrar pedido={cobrar.p} entregar={cobrar.entregar} cerrar={() => setCobrar(null)}
-          listo={(n) => { reemplazar(n); setCobrar(null); avisar(n.status === 'ENTREGADO' ? `${numPedido(n.id)} cobrado y entregado` : `Pago de ${numPedido(n.id)} confirmado`); }} />
-      )}
-      {despachar && <Despachar pedido={despachar} cerrar={() => setDespachar(null)} listo={(n) => { reemplazar(n); setDespachar(null); avisar(`${numPedido(n.id)} salió con ${n.courier?.name ?? 'el repartidor'}${n.status === 'ENTREGADO' ? '. Pedido finalizado' : ''}`); }} />}
     </>
   );
 }
 
+/** Una fila de la bandeja (una mesa con varios pedidos va junta). Al tocarla se despliegan los productos y los datos. */
+function Fila({ ps, agregados, abierta, alternar, children }: { ps: Pedido[]; agregados: Set<number>; abierta: boolean; alternar: () => void; children: ReactNode }) {
+  const p = ps[0];
+  const varios = ps.length > 1;
+  const min = minutosDesde(p.createdAt);
+  const tarde = min >= 20 && ps.some((x) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(x.status));
+  const productos = ps.reduce((s, x) => s + x.items.reduce((t, it) => t + it.quantity, 0), 0);
+  const estados = [...new Set(ps.map((x) => x.status))];
+  const tomaron = [...new Set(ps.flatMap((x) => (x.takenBy ? [x.takenBy.name] : [])))];
+  const items = ps.flatMap((x) => x.items.map((it, i) => ({ it, key: `${x.id}-${i}`, agregado: agregados.has(x.id) })));
+  return (
+    <div className={`bandeja-fila ${abierta ? 'abierta' : ''}`} role="row">
+      <button type="button" className="bf-pedido" aria-expanded={abierta} onClick={alternar}>
+        <span className={`bf-ico tipo-${p.type}`}><Icono n={ICONO_TIPO[p.type]} size={19} /></span>
+        <span className="bf-quien">
+          <strong>{dondeEs(p)}</strong>
+          <small>{ps.map((x, n) => <span key={x.id} className={agregados.has(x.id) ? 'bf-agregado' : ''}>{n > 0 && ' + '}{numPedido(x.id)}</span>)}{!varios && ` · ${productos} ${productos === 1 ? 'producto' : 'productos'}`}</small>
+        </span>
+        <span className="bf-flecha"><Icono n="abajo" size={15} /></span>
+      </button>
+      <div className="bf-cliente">
+        {p.type === 'mesa'
+          ? <><strong>{p.waiter ? `Mesero: ${p.waiter}` : `Mesa ${p.tableNumber}`}</strong>
+            {varios ? <small className="bf-agregado">{ps.length} pedidos juntos · {productos} productos</small> : agregados.has(p.id) && <small className="bf-agregado">Agregado a la mesa</small>}</>
+          : <><strong>{p.customerName}</strong>{p.type === 'domicilio' && p.address ? <small>{p.address}{p.neighborhood ? `, ${p.neighborhood}` : ''}</small> : p.phone && <small>{p.phone}</small>}</>}
+      </div>
+      <div className={`bf-tiempo ${tarde ? 'tarde' : ''}`}><Icono n="reloj" size={14} /> {hace(min)}</div>
+      <div className="bf-estado">{estados.map((e) => <EstadoBadge key={e} estado={e} />)}</div>
+      <div className="bf-pago">
+        {p.type === 'mesa' ? <span className="muted chico">Cuenta de mesa</span> : (
+          <>
+            <span className={`sello-pago ${p.paid ? 'pagado' : 'por-cobrar'}`}>{p.paid ? 'Pagado' : p.status === 'EN_CAMINO' ? 'Cobrar al domiciliario' : 'Por cobrar'}</span>
+            <small className="muted">{PAGO[p.paymentMethod]}</small>
+          </>
+        )}
+      </div>
+      <div className="bf-total precio">{dinero(ps.reduce((s, x) => s + x.total, 0))}</div>
+      <div className="bf-accion">{children}</div>
+      {abierta && (
+        <div className="bf-detalle">
+          <ul className="caja-items-lista">
+            {items.map(({ it, key, agregado }) => <li key={key} className={agregado ? 'bf-agregado' : ''}><b>{it.quantity}×</b><span>{it.name}<Frases c={it.custom} /></span></li>)}
+          </ul>
+          <div className="bf-datos">
+            <span><Icono n="reloj" size={15} /> Entró a las {hora(p.createdAt)}{varios && ` · el último a las ${hora(ps[ps.length - 1].createdAt)}`}</span>
+            {p.phone && <span><Icono n="celular" size={15} /> <a href={`tel:${p.phone}`}>{p.phone}</a></span>}
+            {p.location && <span><Icono n="pin" size={15} /> <a href={enlaceMapa(p.location)} target="_blank" rel="noreferrer">Ver en el mapa</a></span>}
+            {p.courier && <span><Icono n="moto" size={15} /> {p.courier.name}{p.courier.phone && <> · <a href={`tel:${p.courier.phone}`}>{p.courier.phone}</a></>}</span>}
+            {tomaron.length > 0 && <span><Icono n="nota" size={15} /> Tomó: <b>{tomaron.join(', ')}</b></span>}
+            {!!p.deliveryFee && <span><Icono n="moto" size={15} /> Domicilio: <b>{dinero(p.deliveryFee)}</b></span>}
+            {ps.filter((x) => x.note).map((x) => <span key={x.id} className="bf-nota"><Icono n="nota" size={15} /> {varios && `${numPedido(x.id)}: `}{x.note}</span>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Caja confirma que recibió el dinero (o vio la transferencia). Sin esto, recoger y domicilio no se entregan. */
-function Cobrar({ pedido, entregar, cerrar, listo }: { pedido: Pedido; entregar: boolean; cerrar: () => void; listo: (p: Pedido) => void }) {
+export function Cobrar({ pedido, entregar, cerrar, listo, pagina }: { pedido: Pedido; entregar: boolean; cerrar: () => void; listo: (p: Pedido) => void; pagina?: boolean }) {
   const { negocio } = useNegocio();
   const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
   const [pago, setPago] = useState<MetodoPago>(medios.includes(pedido.paymentMethod) ? pedido.paymentMethod : medios[0]);
@@ -196,7 +293,7 @@ function Cobrar({ pedido, entregar, cerrar, listo }: { pedido: Pedido; entregar:
   const vueltas = conCuanto - pedido.total;
 
   return (
-    <Hoja titulo={entregar ? `Cobrar y entregar ${numPedido(pedido.id)}` : `Confirmar pago de ${numPedido(pedido.id)}`} icono="billete" tono="ok" cerrar={cerrar}
+    <Ventana pagina={pagina} titulo={entregar ? `Cobrar y entregar ${numPedido(pedido.id)}` : `Confirmar pago de ${numPedido(pedido.id)}`} icono="billete" tono="ok" cerrar={cerrar}
       sub={<>{pedido.customerName} · {pedido.type === 'domicilio' ? 'Domicilio' : 'Para recoger'}</>}
       pie={<button className="btn btn-primario btn-grande" style={{ flex: 1 }} disabled={ocupado || (pago === 'EFECTIVO' && conCuanto > 0 && vueltas < 0)}
         onClick={() => ejecutar(async () => {
@@ -228,44 +325,32 @@ function Cobrar({ pedido, entregar, cerrar, listo }: { pedido: Pedido; entregar:
         {pago !== 'EFECTIVO' && <Aviso tipo="info"><Icono n="info" size={18} /> Confirma solo cuando veas la transferencia o el pago aprobado.</Aviso>}
         {error && <Aviso>{error}</Aviso>}
       </div>
-    </Hoja>
+    </Ventana>
   );
 }
 
-const TRANSFERENCIAS: MetodoPago[] = ['NEQUI', 'DAVIPLATA', 'BREB'];
 
-function Despachar({ pedido, cerrar, listo }: { pedido: Pedido; cerrar: () => void; listo: (p: Pedido) => void }) {
-  const { negocio } = useNegocio();
-  const activas = TRANSFERENCIAS.filter((m) => negocio?.paymentMethods?.includes(m));
-  const medios = activas.length ? activas : TRANSFERENCIAS;
+export function Despachar({ pedido, cerrar, listo, pagina }: { pedido: Pedido; cerrar: () => void; listo: (p: Pedido) => void; pagina?: boolean }) {
   const [q, setQ] = useState('');
   const [celular, setCelular] = useState('');
-  // Quién paga: se elige a propósito para que nadie despache sin saber si falta cobrar.
-  const [cobro, setCobro] = useState<'cliente' | 'domiciliario' | null>(pedido.paid ? 'cliente' : null);
-  const [elegido, setElegido] = useState<MetodoPago>(pedido.paymentMethod);
-  const medio = medios.includes(elegido) ? elegido : medios[0];
   const [envio, setEnvio] = useState('');
-  // El domiciliario puede pagar antes de salir (pedido finalizado) o al volver (queda por cobrar).
-  const [pagaYa, setPagaYa] = useState<boolean | null>(null);
-  const todos = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
-  const [medioDom, setMedioDom] = useState<MetodoPago>('EFECTIVO');
-  const pagoDom = todos.includes(medioDom) ? medioDom : todos[0];
-  const finaliza = cobro === 'cliente' || (cobro === 'domiciliario' && pagaYa === true);
+  // El pago no se pregunta al despachar: si ya estaba pagado, el pedido queda finalizado;
+  // si no, sale «En camino» y se cobra al volver con «Cobrar y entregar».
+  const finaliza = pedido.paid;
   const [error, setError] = useState<string | null>(null);
   const { ocupado, ejecutar } = useAccion();
   const sugerencias = useDatos<Repartidor[]>(() => admin.buscarRepartidor(q), 0, [q]);
-  const listoParaSalir = !!q.trim() && !!cobro && (cobro === 'cliente' || pagaYa !== null) && !ocupado;
+  const listoParaSalir = !!q.trim() && !ocupado;
   const salir = () => {
-    if (!listoParaSalir || !cobro) return;
+    if (!listoParaSalir) return;
     setError(null);
     ejecutar(async () => listo(await pedidos.despachar(pedido.id, {
-      courier: q.trim(), phone: celular.trim(), collect: cobro,
-      ...(cobro === 'cliente' ? { paymentMethod: medio, deliveryFee: Number(envio || 0) } : pagaYa ? { paymentMethod: pagoDom } : {}),
+      courier: q.trim(), phone: celular.trim(), collect: 'domiciliario', deliveryFee: Number(envio || 0),
     })), setError);
   };
 
   return (
-    <Hoja titulo={`Despachar pedido ${numPedido(pedido.id)}`} icono="moto" tono="coral" cerrar={cerrar}
+    <Ventana pagina={pagina} titulo={`Despachar pedido ${numPedido(pedido.id)}`} icono="moto" tono="coral" cerrar={cerrar}
       sub={<><Icono n="pin" size={14} /> {pedido.address}{pedido.neighborhood ? `, ${pedido.neighborhood}` : ''}
         {pedido.location && <> · <a href={enlaceMapa(pedido.location)} target="_blank" rel="noreferrer">Ver en el mapa</a></>}</>}
       pie={<button type="submit" form="despachar" className="btn btn-primario btn-grande" disabled={!listoParaSalir}><Icono n="moto" size={18} /> {finaliza ? 'Despachar y finalizar' : 'Despachar'}</button>}>
@@ -286,60 +371,34 @@ function Despachar({ pedido, cerrar, listo }: { pedido: Pedido; cerrar: () => vo
             ))}
           </div>
         )}
-        <div>
-          <span className="campo-label">¿Quién paga el pedido?</span>
-          <Desplegable titulo="Cliente ya pagó" abierto={cobro === 'cliente'} abrir={() => setCobro('cliente')}>
-            {pedido.paid ? <p className="muted chico">Caja ya confirmó este pago ({PAGO[pedido.paymentMethod]}).</p> : (
-              <div className="campo">
-                <span className="campo-label">Pago por transferencia</span>
-                <div className="chips" style={{ marginBottom: 0 }}>
-                  {medios.map((m) => <button key={m} type="button" aria-pressed={medio === m} className={medio === m ? 'sel' : ''} onClick={() => setElegido(m)}>{PAGO[m]}</button>)}
-                </div>
-              </div>
-            )}
-            <div className="linea"><span className="muted">Total de los productos</span><strong>{dinero(pedido.total)}</strong></div>
-            <Campo label="Valor del domicilio"><CampoDinero valor={envio} cambiar={setEnvio} /></Campo>
-            <div className="linea cobro-total"><span>Total que pagó el cliente</span><strong>{dinero(pedido.total + Number(envio || 0))}</strong></div>
-          </Desplegable>
-          {!pedido.paid && (
-            <Desplegable titulo="Cobrar al domiciliario" abierto={cobro === 'domiciliario'} abrir={() => setCobro('domiciliario')}>
-              <div className="linea cobro-total"><span>Cobrar total sin domicilio</span><strong>{dinero(pedido.total)}</strong></div>
-              <div className="campo">
-                <span className="campo-label">¿El domiciliario ya pagó?</span>
-                <div className="chips" style={{ marginBottom: 0 }}>
-                  <button type="button" aria-pressed={pagaYa === true} className={pagaYa === true ? 'sel' : ''} onClick={() => setPagaYa(true)}>Sí, ya pagó</button>
-                  <button type="button" aria-pressed={pagaYa === false} className={pagaYa === false ? 'sel' : ''} onClick={() => setPagaYa(false)}>Paga al volver</button>
-                </div>
-              </div>
-              {pagaYa && (
-                <div className="campo">
-                  <span className="campo-label">¿Cómo pagó?</span>
-                  <div className="chips" style={{ marginBottom: 0 }}>
-                    {todos.map((m) => <button key={m} type="button" aria-pressed={pagoDom === m} className={pagoDom === m ? 'sel' : ''} onClick={() => setMedioDom(m)}>{PAGO[m]}</button>)}
-                  </div>
-                </div>
-              )}
-              {pagaYa === false && <p className="muted chico">Sigue en «En camino» por cobrar. Cuando entregue el dinero, toca «Cobrar y entregar».</p>}
-            </Desplegable>
-          )}
+        {/* El domicilio es opcional y solo sirve para saber cuánto paga el cliente: no suma a las ventas del local. */}
+        <div className="cobro-domi">
+          <Campo label="Valor del domicilio (opcional)"><CampoDinero valor={envio} cambiar={setEnvio} /></Campo>
+          <div className="linea"><span className="muted">Total de los productos</span><strong>{dinero(pedido.total)}</strong></div>
+          {Number(envio || 0) > 0 && <div className="linea"><span className="muted">Domicilio</span><strong>{dinero(Number(envio))}</strong></div>}
+          <div className="linea cobro-total"><span>Total que paga el cliente</span><strong>{dinero(pedido.total + Number(envio || 0))}</strong></div>
+          <p className="muted chico">El domicilio no suma a las ventas del local.</p>
         </div>
-        {finaliza && <p className="muted chico">Al despachar, el pedido queda finalizado, suma en caja y pasa al Historial.</p>}
+        <p className="muted chico">{finaliza ? 'Ya está pagado: al despachar queda finalizado y pasa al Historial.' : 'Sale «En camino». Cuando el domiciliario entregue el dinero, toca «Cobrar y entregar».'}</p>
         {error && <Aviso>{error}</Aviso>}
       </form>
-    </Hoja>
+    </Ventana>
   );
 }
 
-/** Opción que se elige y se despliega hacia abajo, con el mismo movimiento que la propina. */
-function Desplegable({ titulo, abierto, abrir, children }: { titulo: string; abierto: boolean; abrir: () => void; children: ReactNode }) {
+/** La misma ventana de cobro o despacho, como hoja emergente o dentro de la pantalla del pedido. */
+function Ventana({ pagina, titulo, sub, icono, tono, cerrar, pie, children }: {
+  pagina?: boolean; titulo: string; sub?: ReactNode; icono: NombreIcono; tono: 'ok' | 'coral'; cerrar: () => void; pie: ReactNode; children: ReactNode;
+}) {
+  if (!pagina) return <Hoja titulo={titulo} sub={sub} icono={icono} tono={tono} cerrar={cerrar} pie={pie}>{children}</Hoja>;
   return (
-    <div className={`propina cobro ${abierto ? 'abierta' : ''}`}>
-      <button type="button" className="propina-actual" aria-expanded={abierto} onClick={abrir}>
-        <strong>{titulo}</strong><span>{abierto && <Icono n="check" size={18} />}</span><Icono n="abajo" size={16} />
-      </button>
-      <div className="propina-pliegue" inert={!abierto}>
-        <div className="propina-lista"><div className="cobro-cuerpo">{children}</div></div>
+    <section className="cobro-panel" aria-label={titulo}>
+      <div className="cobro-panel-cabeza">
+        <span className={`hoja-ico tono-ico-${tono}`}><Icono n={icono} size={22} /></span>
+        <div><h2>{titulo}</h2>{sub && <p className="muted">{sub}</p>}</div>
       </div>
-    </div>
+      <div className="cobro-panel-cuerpo">{children}</div>
+      <div className="cobro-panel-pie">{pie}</div>
+    </section>
   );
 }

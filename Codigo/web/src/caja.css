@@ -1,0 +1,118 @@
+/* ============================================================
+   Cuenta de mesa como caja de restaurante (MesaCuenta)
+   PC: productos a la izquierda, cuenta y cobro a la derecha.
+   Celular: cuenta y cobro uno debajo del otro.
+   ============================================================ */
+
+.caja-cabeza { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 6px 0 18px; }
+.caja-cabeza h1 { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.caja-cabeza h1 .punto { font-family: var(--display, inherit); font-size: .85rem; }
+
+.caja-pos { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 22px; align-items: start; }
+.solo-caja-movil { display: none; }
+
+/* ---------- Productos ---------- */
+.caja-filtros { position: sticky; top: 118px; z-index: 2; display: grid; gap: 10px; padding: 4px 0 12px; background: var(--fondo); }
+.caja-filtros .buscador input { width: 100%; }
+.caja-filtros .chips button.sel { background: var(--marca); color: var(--sobre-marca); }
+.caja-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+.caja-prod { position: relative; }
+.caja-prod-toque { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; width: 100%; height: 100%;
+  background: var(--superficie); border-radius: 20px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--linea);
+  transition: transform .2s var(--resorte), box-shadow .2s; }
+.caja-prod-toque:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--linea-2), var(--sombra-2); }
+.caja-prod-toque:active { transform: scale(.97); }
+.caja-prod-toque:focus-visible { outline: 3px solid var(--turquesa); outline-offset: 2px; }
+.caja-prod-arte { display: block; height: 104px; background: var(--tono); }
+.caja-prod-arte > * { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.caja-prod-info { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; flex: 1; }
+.caja-prod-info small { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.caja-prod-info strong { font-size: 1rem; line-height: 1.2; color: var(--tinta); }
+.caja-prod-fila { margin-top: auto; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; }
+.caja-prod-fila b { font-family: var(--display, inherit); font-size: 1.05rem; color: var(--tinta); }
+.caja-mas { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--coral); color: var(--sobre-coral); font-weight: 800; }
+.caja-prod-editar { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border: 0; border-radius: 50%; display: grid; place-items: center;
+  background: var(--superficie); color: var(--tinta-2); box-shadow: var(--sombra-1); cursor: pointer; }
+.caja-prod-editar:hover { color: var(--tinta); }
+
+/* ---------- Cuenta ---------- */
+.caja-cuenta { position: sticky; top: 118px; max-height: calc(100dvh - 136px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--superficie); border-radius: 24px; box-shadow: inset 0 0 0 1px var(--linea), var(--sombra-2); }
+.caja-cuenta > section { padding: 16px 18px; }
+.caja-cuenta > section + section { border-top: 1px solid var(--linea); }
+/* El panel se desliza completo, pero el botón de cobrar queda pegado abajo y siempre a la vista. */
+.caja-cobrar-pie { position: sticky; bottom: 0; z-index: 1; margin: 6px -18px -16px; padding: 12px 18px 14px; background: var(--superficie); border-top: 1px solid var(--linea); }
+.caja-sub { font-family: var(--grafiti, inherit); font-weight: 400; font-size: 1.25rem; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.caja-sub .muted { font-family: 'Figtree', system-ui, sans-serif; font-size: .8rem; font-weight: 600; }
+.caja-envio { background: var(--coral-suave); }
+.caja-envio .caja-sub { color: var(--coral-tinta); }
+.caja-linea { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 0; }
+.caja-linea + .caja-linea { border-top: 1px dashed var(--linea); }
+.caja-linea .contador { animation: none; }
+.caja-linea .contador button { width: 28px; height: 28px; }
+.caja-linea-info strong { display: block; font-size: .95rem; line-height: 1.25; }
+.caja-cant { font-weight: 800; color: var(--marca-tinta); min-width: 26px; }
+.caja-precio { font-family: var(--display, inherit); white-space: nowrap; }
+.caja-nota { width: 100%; margin-top: 8px; }
+.caja-envio-acc { display: grid; grid-template-columns: auto 1fr; gap: 8px; margin-top: 10px; }
+.caja-envio-acc .btn-coral { background: var(--coral); color: var(--sobre-coral); box-shadow: 0 6px 18px rgb(229 53 43 / 25%); }
+.caja-envio-acc .btn-coral:hover:not(:disabled) { filter: brightness(1.06); }
+.caja-orden { padding: 4px 0 8px; }
+.caja-orden + .caja-orden { border-top: 1px solid var(--linea); padding-top: 10px; }
+.caja-orden-cab { display: flex; justify-content: space-between; align-items: center; font-size: .8rem; font-weight: 700; color: var(--tinta-3); }
+.caja-estado { padding: 3px 10px; border-radius: 99px; background: var(--hundido); color: var(--tinta-2); }
+.caja-estado.e-recibido { background: var(--t4); color: var(--t4-tinta); }
+.caja-estado.e-en_preparacion { background: var(--t0); color: var(--t0-tinta); }
+.caja-estado.e-listo, .caja-estado.e-entregado { background: var(--ok-suave); color: var(--ok); }
+.caja-nota-orden { font-size: .82rem; font-style: italic; font-weight: 600; color: var(--marca-tinta); margin-top: 2px; }
+
+/* ---------- Cobro ---------- */
+.caja-totales { margin: -16px -18px 12px; padding: 12px 18px; background: var(--hundido); }
+.caja-totales .linea { display: flex; justify-content: space-between; font-size: .92rem; color: var(--tinta-2); padding: 2px 0; }
+.caja-totales .caja-total { color: var(--tinta); padding-top: 6px; font-size: 1.15rem; font-weight: 800; }
+.caja-totales .caja-total strong { font-family: var(--display, inherit); font-size: 1.6rem; letter-spacing: -.02em; }
+.caja-bloque { margin-bottom: 10px; }
+.caja-etiqueta { display: block; font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--tinta-3); margin-bottom: 6px; }
+.caja-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+.caja-opciones button { border: 0; border-radius: 12px; padding: 7px 4px; min-height: 42px; cursor: pointer; font: inherit; font-weight: 700; font-size: .85rem;
+  background: var(--superficie); color: var(--tinta); box-shadow: inset 0 0 0 1px var(--linea-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  transition: background .15s, box-shadow .15s, transform .15s; }
+.caja-opciones button:active { transform: scale(.97); }
+.caja-opciones button small { font-size: .72rem; font-weight: 600; color: var(--tinta-3); }
+.caja-opciones.caja-metodos, .caja-opciones.caja-billetes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.caja-opciones button.sel { box-shadow: inset 0 0 0 2px var(--turquesa); background: var(--t4); color: var(--t4-tinta); }
+.caja-opciones button.sel small { color: inherit; }
+.caja-opciones.caja-billetes button.sel { background: var(--marca); color: var(--sobre-marca); box-shadow: none; }
+.caja-vueltas { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 10px 14px; border-radius: 14px;
+  background: var(--ok-suave); color: var(--ok); font-weight: 700; }
+.caja-vueltas strong { font-family: var(--display, inherit); font-size: 1.4rem; }
+.caja-vueltas.falta { background: var(--error-suave); color: var(--error); }
+.caja-aviso { display: flex; gap: 8px; align-items: flex-start; font-size: .85rem; color: var(--coral-tinta); background: var(--coral-suave); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.caja-cobrar { width: 100%; font-size: 1.05rem; }
+.caja-cobrar.confirmar { background: var(--ok); color: var(--superficie); }
+.caja-pie { text-align: center; margin-top: 6px; }
+
+/* ---------- Tablet y celular ---------- */
+@media (max-width: 1100px) {
+  .caja-pos { grid-template-columns: minmax(0, 1fr) 380px; }
+}
+@media (max-width: 900px) {
+  .caja-pos { grid-template-columns: 1fr; }
+  .caja-productos { display: none; }
+  .solo-caja-movil { display: inline-flex; }
+  .caja-cuenta { position: static; max-height: none; overflow: visible; display: block; }
+  .caja-cobrar-pie { bottom: 64px; }
+}
+@media (max-width: 640px) {
+  .caja-cabeza .solo-caja-movil { width: 100%; justify-content: center; }
+  .caja-cuenta { border-radius: 20px; }
+  .caja-cuenta > section { padding: 14px; }
+  .caja-totales { margin: -14px -14px 12px; padding: 12px 14px; }
+  .caja-opciones, .caja-opciones.caja-metodos, .caja-opciones.caja-billetes { grid-template-columns: repeat(3, 1fr); }
+  .caja-cobrar-pie { margin: 6px -14px -14px; padding: 12px 14px; }
+}
+
+/* Observaciones del cobro de la mesa */
+.caja-obs textarea { display: block; width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--linea-2); background: var(--superficie); color: var(--tinta); font: inherit; font-size: .92rem; resize: vertical; min-height: 64px; }
+.caja-obs textarea:focus { outline: none; border-color: var(--turquesa); box-shadow: 0 0 0 3px color-mix(in srgb, var(--turquesa) 22%, transparent); }
+.caja-obs .caja-etiqueta .muted { text-transform: none; letter-spacing: 0; font-weight: 600; }

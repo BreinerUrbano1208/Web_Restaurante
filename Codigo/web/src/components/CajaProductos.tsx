@@ -1,0 +1,67 @@
+import { useMemo, useState } from 'react';
+import { publico } from '../api/endpoints';
+import type { Personalizacion, Producto } from '../api/types';
+import { categoria, ordenCategorias } from '../lib/categoria';
+import { useDeslizarLado } from '../lib/deslizarLado';
+import { dinero } from '../lib/format';
+import { useDatos } from '../lib/hooks';
+import { esPersonalizable, exigeEleccion } from '../lib/personalizar';
+import ElegirOpciones from './ElegirOpciones';
+import Icono from './Icono';
+import { Imagen } from './ui';
+
+// Productos a la vista para la caja (en PC): se toca uno y se suma a la cuenta de la derecha.
+// Los que piden elegir sabor o tamaño abren primero sus opciones.
+export default function CajaProductos({ agregar, cuantos }: {
+  agregar: (p: Producto, extra: Personalizacion | null) => void;
+  cuantos: (id: number) => number;
+}) {
+  const deslizarCats = useDeslizarLado<HTMLDivElement>();
+  const { datos: productos } = useDatos(publico.productos);
+  const [buscar, setBuscar] = useState('');
+  const [cat, setCat] = useState('Todo');
+  const [eligiendo, setEligiendo] = useState<Producto | null>(null);
+
+  const cats = useMemo(() => ['Todo', ...[...new Set((productos ?? []).map((p) => p.category))].sort(ordenCategorias)], [productos]);
+  const visibles = useMemo(() => (productos ?? []).filter((p) =>
+    (cat === 'Todo' || p.category === cat) && p.title.toLowerCase().includes(buscar.trim().toLowerCase()))
+    .sort((a, b) => ordenCategorias(a.category, b.category)), [productos, buscar, cat]);
+
+  return (
+    <section className="caja-productos" aria-label="Productos">
+      <div className="caja-filtros">
+        <label className="buscador"><Icono n="buscar" size={18} /><input type="search" placeholder="Busca salchipapas, perros, hamburguesas…" value={buscar} onChange={(e) => setBuscar(e.target.value)} /></label>
+        <div className="chips chips-lado" style={{ marginBottom: 0 }} ref={deslizarCats}>
+          {cats.map((c) => <button key={c} type="button" aria-pressed={c === cat} className={c === cat ? 'sel' : ''} onClick={() => setCat(c)}>{c}</button>)}
+        </div>
+      </div>
+      {!productos ? <div className="esqueleto" style={{ height: 320 }} /> : visibles.length === 0 ? (
+        <p className="muted" style={{ padding: '24px 4px' }}>No hay productos con «{buscar}».</p>
+      ) : (
+        <div className="caja-grid">
+          {visibles.map((p) => {
+            const n = cuantos(p.id);
+            return (
+              <div key={p.id} className="caja-prod">
+                <button type="button" className="caja-prod-toque" onClick={() => (exigeEleccion(p) ? setEligiendo(p) : agregar(p, null))} aria-label={`Agregar ${p.title}, ${dinero(p.price)}`}>
+                  <span className={`caja-prod-arte tono-${categoria(p.category).tono}`}><Imagen src={p.imageUrl} alt="" cat={p.category} nombre={p.title} desc={p.description} /></span>
+                  <span className="caja-prod-info">
+                    <small>{p.category}</small>
+                    <strong>{p.title}</strong>
+                    <span className="caja-prod-fila"><b>{dinero(p.price)}</b><span className="caja-mas" aria-hidden>{n > 0 ? n : <Icono n="mas" size={18} />}</span></span>
+                  </span>
+                </button>
+                {esPersonalizable(p) && (
+                  <button type="button" className="caja-prod-editar" onClick={() => setEligiendo(p)} aria-label={`Personalizar ${p.title}`} title="Sabor, adiciones o quitar ingredientes">
+                    <Icono n="editar" size={16} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {eligiendo && <ElegirOpciones p={eligiendo} cerrar={() => setEligiendo(null)} listo={(extra) => { agregar(eligiendo, extra); setEligiendo(null); }} />}
+    </section>
+  );
+}

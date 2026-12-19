@@ -76,9 +76,13 @@ export const salon = {
     type: 'recoger' | 'domicilio'; customerName: string; phone: string; address?: string; neighborhood?: string;
     paymentMethod: MetodoPago; note: string; items: ItemNuevo[];
   }) => api<Pedido>('POST', '/salon/orders', d),
-  facturar: (n: number, paymentMethod: MetodoPago, tip: number) =>
+  editarFuera: (id: number, d: {
+    customerName: string; phone: string; address?: string; neighborhood?: string;
+    paymentMethod: MetodoPago; note: string; items: ItemNuevo[];
+  }) => api<Pedido>('PUT', `/salon/orders/${id}`, d),
+  facturar: (n: number, paymentMethod: MetodoPago, tip: number, note = '') =>
     api<{ billed: number; subtotal: number; inc: number; tip: number; total: number; paymentMethod: MetodoPago }>(
-      'POST', `/tables/${n}/bill`, { paymentMethod, tip }),
+      'POST', `/tables/${n}/bill`, { paymentMethod, tip, note }),
   reservas: (date?: string) => api<Reserva[]>('GET', `/reservations${date ? `?date=${date}` : ''}`),
   crearReserva: (d: Partial<Reserva>) => api<Reserva>('POST', '/reservations', d),
   editarReserva: (id: number, d: Partial<Reserva>) => api<Reserva>('PUT', `/reservations/${id}`, d),

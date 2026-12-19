@@ -59,6 +59,7 @@ const aPedido = (r) => ({
   cancelReason: r.motivo_cancelacion,
   courier: r.repartidor_nombre ? aRepartidorPedido(r) : null,
   servedAt: r.servido_en ? r.servido_en.getTime() : null,
+  prepStartedAt: r.en_plancha_en ? r.en_plancha_en.getTime() : null,
   tip: Number(r.propina || 0),
   inc: Number(r.inc || 0),
   deliveryFee: Number(r.valor_domicilio || 0),
@@ -370,7 +371,8 @@ router.patch('/orders/:id/status', personal, asyncH(async (req, res) => {
   // Los pedidos de mesa se cierran con "Facturar", no con "Entregado".
   // Recoger y domicilio solo se entregan cuando caja ya confirmó el pago.
   const r = await pool.query(
-    `update pedidos set estado = $1, actualizado_en = now()
+    `update pedidos set estado = $1, actualizado_en = now(),
+            en_plancha_en = case when $1 = 'EN_PREPARACION' then now() else en_plancha_en end
       where id = $2 and estado = $3 and not (tipo = 'mesa' and $1 = 'ENTREGADO')
         and ($1 <> 'ENTREGADO' or pagado) returning id`,
     [destino, id, previo]);
@@ -392,7 +394,7 @@ router.patch('/orders/:id/status', personal, asyncH(async (req, res) => {
 
 // Salir pedido (domicilio): LISTO -> EN_CAMINO. Guarda el repartidor y la hora de salida y avisa al cliente.
 // No hace falta que el repartidor esté registrado: basta su nombre o código. El celular es opcional.
-// collect: 'cliente' = ya pagó por transferencia (queda pagado; deliveryFee es lo que pagó por el domicilio);
+// collect: 'cliente' = ya pagó por transferencia (queda pagado); deliveryFee (opcional, con collect) se guarda aparte y no suma a ventas;
 //          'domiciliario' = él paga a caja el total del pedido, sin el domicilio. Con paymentMethod, ya pagó;
 //          sin paymentMethod, queda por cobrar hasta que entregue el dinero.
 // Si sale ya pagado, el pedido queda finalizado (ENTREGADO) y pasa al historial. Sin collect (app Android) sale EN_CAMINO como siempre.
@@ -417,7 +419,7 @@ router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
   if (pagoCliente && !TRANSFERENCIAS.includes(metodo)) return error(res, 400, 'Elige por dónde hizo la transferencia el cliente.');
   if (cobro === 'domiciliario' && metodo && !METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige cómo pagó el domiciliario.');
   const yaPago = pagoCliente || !!metodo;
-  const envio = pagoCliente ? Number(req.body?.deliveryFee ?? 0) : 0;
+  const envio = cobro ? Number(req.body?.deliveryFee ?? 0) : 0;
   if (!Number.isFinite(envio) || envio < 0 || envio > 1000000) return error(res, 400, 'El valor del domicilio no es válido.');
 
   let salida = new Date();
@@ -450,8 +452,9 @@ router.post('/orders/:id/dispatch', cajeroAdmin, asyncH(async (req, res) => {
             metodo_pago = case when pagado then metodo_pago else $7 end,
             cobrado_por_nombre = case when pagado then cobrado_por_nombre else $8 end,
             cobrado_por_rol = case when pagado then cobrado_por_rol else $9 end`;
-    if (envio > 0) { datos.push(envio); pago += ', valor_domicilio = $10'; }
   }
+  // El valor del domicilio se guarda aparte (no suma a las ventas), haya pagado o no.
+  if (envio > 0) { datos.push(envio); pago += `, valor_domicilio = $${datos.length}`; }
   const r = await pool.query(
     `update pedidos set estado = ${estado}, repartidor_id = $2, repartidor_codigo = $3, repartidor_nombre = $4,
             repartidor_telefono = $5, salida_en = $6, actualizado_en = now()${pago}
@@ -655,6 +658,71 @@ router.post('/salon/orders', salon, asyncH(async (req, res) => {
   }
 }));
 
+// El personal corrige un pedido para llevar o a domicilio (productos, datos del cliente, pago e indicaciones).
+// Solo mientras no esté listo ni pagado, para no cambiar algo que ya salió de cocina o ya se cobró.
+router.put('/salon/orders/:id', salon, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const b = req.body || {};
+  const actual = await pool.query('select tipo, estado, pagado from pedidos where id = $1', [id]);
+  if (!actual.rowCount) return error(res, 404, 'Ese pedido no existe.');
+  const ped = actual.rows[0];
+  if (!['recoger', 'domicilio'].includes(ped.tipo)) return error(res, 400, 'Solo se editan pedidos para llevar o a domicilio.');
+  if (!['RECIBIDO', 'EN_PREPARACION'].includes(ped.estado)) return error(res, 409, 'Este pedido ya salió de cocina: ya no se puede editar.');
+  if (ped.pagado) return error(res, 409, 'Este pedido ya está pagado: ya no se puede editar.');
+  const domicilio = ped.tipo === 'domicilio';
+
+  const nombre = typeof b.customerName === 'string' ? b.customerName.trim() : '';
+  if (nombre.length < 2 || nombre.length > 60) return error(res, 400, 'Escribe el nombre del cliente (entre 2 y 60 letras).');
+  const escrito = typeof b.phone === 'string' ? b.phone.trim() : '';
+  const celular = escrito ? celularColombiano(escrito) : '';
+  if (celular === null || (domicilio && !celular)) {
+    return error(res, 400, 'Escribe un celular colombiano válido (10 números, empieza por 3).');
+  }
+  let direccion = null;
+  let barrio = null;
+  if (domicilio) {
+    direccion = typeof b.address === 'string' ? b.address.trim() : '';
+    barrio = typeof b.neighborhood === 'string' ? b.neighborhood.trim() : '';
+    if (direccion.length < 5 || direccion.length > 120) return error(res, 400, 'Escribe la dirección de entrega (mínimo 5 letras).');
+    if (barrio.length < 2 || barrio.length > 80) return error(res, 400, 'Escribe el barrio o conjunto.');
+  }
+  const metodo = String(b.paymentMethod || 'EFECTIVO').toUpperCase();
+  if (!METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige un método de pago válido.');
+  const nota = typeof b.note === 'string' ? b.note.trim() : '';
+  if (nota.length > 300) return error(res, 400, 'Las observaciones son muy largas (máximo 300 caracteres).');
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const prep = await prepararLineas(client, b.items, { notaBasta: true });
+    if (prep.fallo) {
+      await client.query('rollback');
+      return error(res, prep.fallo[0], prep.fallo[1]);
+    }
+    // Se vuelve a revisar el estado dentro de la transacción por si cocina lo terminó o caja lo cobró mientras tanto.
+    const r = await client.query(
+      `update pedidos set nombre_cliente = $2, celular = $3, direccion = $4, barrio = $5, metodo_pago = $6,
+              observaciones = $7, total = $8, actualizado_en = now()
+        where id = $1 and estado in ('RECIBIDO', 'EN_PREPARACION') and pagado = false returning id`,
+      [id, nombre, celular, direccion, barrio, metodo, nota, prep.total]);
+    if (!r.rowCount) {
+      await client.query('rollback');
+      return error(res, 409, 'El pedido cambió mientras lo editabas (ya está listo o pagado). Revisa y vuelve a intentar.');
+    }
+    await client.query('delete from detalle_pedido where pedido_id = $1', [id]);
+    await guardarLineas(client, id, prep.lineas);
+    await client.query('commit');
+    res.json(await obtenerPedido(id));
+    push.avisarRoles([ROLES.COCINA], { titulo: 'Pedido modificado', texto: `#${id} cambió: revisa la comanda`, datos: { tipo: 'nuevo', pedidoId: id } });
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
 // Facturar: el cliente pagó. Todos los pedidos de la mesa pasan a ENTREGADO y la mesa queda libre.
 router.post('/tables/:numero/bill', salon, asyncH(async (req, res) => {
   const n = numeroMesa(req.params.numero);
@@ -671,6 +739,9 @@ router.post('/tables/:numero/bill', salon, asyncH(async (req, res) => {
   if (!Number.isFinite(propina) || propina < 0) return error(res, 400, 'La propina no es válida.');
   if (propina > Math.round(t.subtotal * 10) / 100) return error(res, 400, 'La propina voluntaria no puede superar el 10 % de la cuenta.');
   propina = Math.round(propina * 100) / 100;
+  // Observaciones del cobro (opcional): se suman a las del primer pedido de la mesa y se ven en el historial.
+  const obs = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  if (obs.length > 200) return error(res, 400, 'Las observaciones son muy largas (máximo 200 caracteres).');
   const yo = await quienSoy(pool, req);
   const cliente = await pool.connect();
   try {
@@ -682,7 +753,10 @@ router.post('/tables/:numero/bill', salon, asyncH(async (req, res) => {
         returning id, total`, [n, ACTIVOS, metodo, yo.nombre, yo.rol]);
     if (!r.rowCount) { await cliente.query('rollback'); return error(res, 409, 'Esta mesa no tiene pedidos por facturar.'); }
     // El impuesto y la propina de toda la cuenta se guardan en el primer pedido de la mesa.
-    await cliente.query('update pedidos set propina = $2, inc = $3 where id = $1', [r.rows[0].id, propina, t.inc]);
+    await cliente.query(
+      `update pedidos set propina = $2, inc = $3,
+              observaciones = case when $4 = '' then observaciones else concat_ws(' · ', nullif(observaciones, ''), 'Al cobrar: ' || $4) end
+        where id = $1`, [r.rows[0].id, propina, t.inc, obs]);
     await cliente.query(
       "update llamados set estado = 'ATENDIDO', atendido_en = now() where numero_mesa = $1 and estado = 'PENDIENTE'", [n]);
     await cliente.query('commit');

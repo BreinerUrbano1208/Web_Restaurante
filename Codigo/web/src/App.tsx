@@ -18,6 +18,8 @@ import Perfil from './pages/cliente/Perfil';
 import Entrar from './pages/Entrar';
 import Caja from './pages/personal/Caja';
 import Cocina from './pages/personal/Cocina';
+import Fuera from './pages/personal/Fuera';
+import CobroPedido from './pages/personal/CobroPedido';
 import MesaCuenta from './pages/personal/MesaCuenta';
 import Pedidos from './pages/personal/Pedidos';
 import Reservas from './pages/personal/Reservas';
@@ -68,6 +70,8 @@ export default function App() {
                 <Route path="caja" element={<Solo roles={CAJA}><Caja /></Solo>} />
                 <Route path="salon" element={<Solo roles={SALON}><Salon /></Solo>} />
                 <Route path="mesa/:numero" element={<Solo roles={SALON}><MesaCuenta /></Solo>} />
+                <Route path="fuera/:tipo" element={<Solo roles={SALON}><Fuera /></Solo>} />
+                <Route path="fuera/:tipo/:id" element={<Solo roles={CAJA}><CobroPedido /></Solo>} />
                 <Route path="reservas" element={<Solo roles={SALON}><Reservas /></Solo>} />
 
                 <Route path="admin" element={<Solo roles={ADMIN}><Panel /></Solo>} />

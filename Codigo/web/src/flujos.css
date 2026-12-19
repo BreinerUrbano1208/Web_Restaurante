@@ -229,7 +229,7 @@
 @keyframes campanita { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 25% { transform: rotate(-12deg); } 40% { transform: rotate(6deg); } }
 .llamado.urgente { box-shadow: 0 0 0 2px var(--urgente), var(--sombra-1); }
 .llamado .info { flex: 1; min-width: 0; }
-.mapa-mesas { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 14px; }
+.mapa-mesas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .mesa-tarjeta { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 10px 14px; border: 0; border-radius: 22px; cursor: pointer; background: var(--superficie); color: var(--tinta); box-shadow: var(--sombra-1); transition: transform .25s var(--salida), box-shadow .25s; }
 .mesa-tarjeta:hover { transform: translateY(-3px); box-shadow: var(--sombra-2); }
 .mesa-tarjeta strong { font-family: var(--display); font-size: 2rem; letter-spacing: -.03em; line-height: 1; }
@@ -536,3 +536,241 @@
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .accesos-grandes:first-of-type { margin-top: 8px; }
 
+
+/* Mesas: accesos grandes a "Para llevar" y "Domicilios" (cada uno abre su pantalla). */
+.fuera-accesos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; margin: 24px 0 8px; }
+.fuera-acceso { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 22px; text-decoration: none; color: var(--tinta);
+  background: var(--superficie); box-shadow: inset 0 0 0 1px var(--linea), var(--sombra-1); transition: transform .2s var(--resorte), box-shadow .2s; }
+.fuera-acceso:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--linea-2), var(--sombra-2); }
+.fuera-acceso:active { transform: scale(.98); }
+.fuera-acceso > svg:last-child { margin-left: auto; color: var(--tinta-3); flex-shrink: 0; }
+.fuera-acceso .cuenta { margin-left: auto; }
+.fuera-acceso .cuenta + svg { margin-left: 0 !important; }
+.fuera-acceso-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fuera-acceso-texto strong { font-size: 1.2rem; }
+.fuera-acceso-texto small { color: var(--tinta-2); font-size: .88rem; }
+.fuera-ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex-shrink: 0; background: var(--t3); color: var(--t3-tinta); }
+.fuera-ico-domicilio { background: var(--t5); color: var(--t5-tinta); }
+/* Pantalla de "Para llevar" / "Domicilios" */
+.fuera-pantalla-cabeza { display: flex; align-items: center; gap: 14px; margin: 6px 0 16px; }
+.fuera-pantalla-acciones { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.fuera-lista.fuera-lista-pantalla { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; max-height: none; overflow: visible; }
+@media (max-width: 640px) {
+  .fuera-pantalla-acciones .btn { flex: 1 1 100%; justify-content: center; }
+}
+
+/* Administrador en PC: menú fijo a la izquierda con todos los apartados. */
+.menu-lado { display: none; }
+@media (min-width: 1000px) {
+  /* La barra de arriba sigue a lo ancho; el menú va debajo de ella, fijo a la izquierda. */
+  .app.con-menu-lado .contenido { margin-left: 248px; margin-right: 0; width: auto; align-self: stretch; max-width: none; padding-left: 32px; padding-right: 32px; }
+  .app.con-menu-lado .barra-fila { max-width: none; }
+  .menu-lado { display: flex; flex-direction: column; gap: 14px; position: fixed; z-index: 15; left: 0; top: 0; bottom: 0; width: 248px;
+    padding: 86px 14px 20px; overflow-y: auto; background: var(--superficie); border-right: 1px solid var(--linea); }
+  .menu-lado-grupo { display: flex; flex-direction: column; gap: 2px; }
+  .menu-lado-titulo { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-3); padding: 4px 12px 6px; }
+  .menu-lado a { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 9px 12px; border-radius: 12px; color: var(--tinta-2);
+    font-weight: 600; text-decoration: none; transition: background .15s, color .15s; }
+  .menu-lado a:hover { background: var(--hundido); color: var(--tinta); }
+  .menu-lado a.activa { background: var(--marca); color: var(--sobre-marca); }
+  .menu-lado a svg { flex-shrink: 0; }
+  .app.con-menu-lado .solo-sin-menu-lado, .app.con-menu-lado .solo-sin-menu { display: none; }
+}
+@media (max-width: 999px) { .solo-con-menu { display: none !important; } }
+
+/* Inicio del administrador */
+.panel-cabeza { align-items: flex-end; }
+.panel-cabeza-acc { display: flex; gap: 10px; flex-wrap: wrap; }
+.panel-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
+.panel-cifra { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; border-radius: 20px; text-decoration: none; color: var(--tinta);
+  background: var(--superficie); box-shadow: inset 0 0 0 1px var(--linea); transition: transform .2s var(--resorte); }
+a.panel-cifra:hover { transform: translateY(-2px); }
+.panel-cifra > span:first-child { color: var(--tinta-2); font-size: .86rem; font-weight: 600; padding-right: 48px; }
+.panel-cifra strong { font-size: 1.9rem; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.panel-cifra small { color: var(--tinta-2); font-size: .8rem; font-weight: 600; }
+.panel-cifra .ico { position: absolute; right: 16px; top: 16px; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: var(--t4); color: var(--t4-tinta); }
+.panel-cifra .ico.tono-1 { background: var(--t1); color: var(--t1-tinta); }
+.panel-cifra .ico.tono-0 { background: var(--t0); color: var(--t0-tinta); }
+.panel-cifra.destacada { background: var(--neon); color: #141414; box-shadow: none; }
+.panel-cifra.destacada > span:first-child, .panel-cifra.destacada small { color: #3d3600; }
+.panel-cifra.destacada .ico { background: rgb(20 20 20 / 10%); color: #141414; }
+.panel-cifra.urgente strong { color: var(--error); }
+.panel-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+.panel-sec { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.panel-sec h2 { font-size: 1.25rem; display: flex; align-items: center; gap: 8px; }
+.panel-sec .btn { margin-left: auto; }
+.panel-columnas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.panel-columna { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; background: var(--hundido); max-height: 560px; overflow-y: auto; }
+.panel-columna-cabeza { display: flex; align-items: center; gap: 8px; padding: 2px 2px 4px; }
+.panel-pedido { display: flex; flex-direction: column; gap: 3px; padding: 11px 13px; border-radius: 14px; background: var(--superficie); text-decoration: none; color: var(--tinta);
+  box-shadow: inset 0 0 0 1px var(--linea); transition: box-shadow .15s; }
+.panel-pedido:hover { box-shadow: inset 0 0 0 1.5px var(--linea-2); }
+.panel-pedido .linea { gap: 10px; }
+.panel-items { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--tinta-2); }
+.panel-vacio { text-align: center; padding: 14px 0; }
+@media (max-width: 1250px) { .panel-cuerpo { grid-template-columns: 1fr; } }
+@media (max-width: 999px) { .panel-cifras { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panel-cabeza-acc { display: none; } }
+@media (max-width: 720px) {
+  .panel-columnas { grid-template-columns: 1fr; }
+  .panel-columna { max-height: none; }
+  .panel-cifra { padding: 14px 16px; } .panel-cifra strong { font-size: 1.45rem; }
+  .panel-cifra .ico { width: 34px; height: 34px; right: 12px; top: 12px; }
+}
+
+/* Mesas: cifras pequeñas a un lado y todo el espacio para las mesas, llevar y domicilios. */
+.salon-layout { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 22px; align-items: start; }
+.salon-cifras { order: 2; position: sticky; top: 90px; display: flex; flex-direction: column; gap: 8px; }
+.salon-cifra { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border-radius: 14px; background: var(--superficie); box-shadow: inset 0 0 0 1px var(--linea); }
+.salon-cifra span { font-size: .74rem; font-weight: 600; color: var(--tinta-2); }
+.salon-cifra strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.salon-cifra.alerta { background: var(--coral-suave); box-shadow: none; } .salon-cifra.alerta strong { color: var(--coral); }
+.salon-cifra.listo { background: var(--ok-suave); box-shadow: none; } .salon-cifra.listo strong { color: var(--ok); }
+.salon-principal > .fuera-accesos:first-child { margin-top: 0; }
+.salon-mesas-cabeza { margin: 22px 0 12px; flex-wrap: wrap; }
+.salon-mesas-cabeza .titulo-seccion { margin: 0; }
+@media (max-width: 760px) {
+  .salon-layout { grid-template-columns: 1fr; gap: 14px; }
+  .salon-cifras { order: 0; position: static; flex-direction: row; gap: 6px; }
+  .salon-cifra { flex: 1 1 0; min-width: 0; padding: 7px 8px; border-radius: 12px; text-align: center; }
+  .salon-cifra span { font-size: .66rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .salon-cifra strong { font-size: 1rem; }
+  .salon-principal .fuera-accesos { gap: 10px; grid-template-columns: 1fr 1fr; }
+  .salon-principal .fuera-acceso { padding: 12px; gap: 10px; }
+  .salon-principal .fuera-acceso .fuera-ico { width: 40px; height: 40px; border-radius: 12px; }
+  .salon-principal .fuera-acceso-texto strong { font-size: 1rem; }
+  .salon-principal .fuera-acceso-texto small, .salon-principal .fuera-acceso > svg:last-child { display: none; }
+}
+
+/* ---------- Comandas de cocina: simples y todas iguales ---------- */
+.cocina .columna { display: flex; flex-direction: column; gap: 12px; }
+.cocina .columna > .pedido + .pedido, .cocina .columna .grupo-mesa + .pedido, .cocina .columna .pedido + .grupo-mesa { margin-top: 0; }
+.comanda { padding: 16px; gap: 0; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--linea); }
+.comanda-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.app .comanda-donde { font-family: var(--grafiti); font-weight: 400; font-size: 1.4rem; line-height: 1.1; color: var(--tinta); }
+.comanda-hora { flex-shrink: 0; font-weight: 700; font-size: .95rem; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.comanda-num { margin-top: 2px; font-size: .84rem; font-weight: 600; color: var(--tinta-3); }
+.comanda-items { list-style: none; margin: 12px 0 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border-radius: 14px;
+  background: color-mix(in srgb, var(--tinta) 4%, var(--superficie)); box-shadow: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 10px 22px -8px rgb(0 0 0 / 45%), 0 3px 6px -2px rgb(0 0 0 / 25%); transform: translateY(-1px); }
+@media (prefers-color-scheme: light) { .comanda-items { background: #fff; box-shadow: 0 10px 22px -10px rgb(60 50 20 / 28%), 0 2px 5px -1px rgb(60 50 20 / 12%); } }
+.comanda-items li { display: flex; gap: 8px; align-items: baseline; font-size: 1.05rem; font-weight: 600; }
+.comanda-items li b { flex-shrink: 0; min-width: 26px; font-weight: 800; }
+.comanda-items li > span { min-width: 0; }
+.comanda-nota { margin: 10px 0 0; font-size: .9rem; color: var(--tinta-2); font-style: italic; }
+.comanda-accion { margin-top: 14px; }
+.comanda-accion .btn { width: 100%; justify-content: center; }
+/* Lo agregado a una mesa que ya estaba en cocina: las letras de los productos cambian levemente de color. */
+.comanda-agregada .comanda-items li, .comanda-agregada .comanda-num, .comanda .comanda-de-agregado { color: #0f8f8d; }
+@media (prefers-color-scheme: dark) { .comanda-agregada .comanda-items li, .comanda-agregada .comanda-num, .comanda .comanda-de-agregado { color: #5fe0de; } }
+/* Chulo de cada producto: para ir marcando lo que ya se hizo. */
+.comanda-items li { align-items: center; }
+.comanda-items li > b { align-self: baseline; }
+.comanda-prod { flex: 1; min-width: 0; transition: opacity .2s; }
+.comanda-chulo { flex-shrink: 0; width: 30px; height: 30px; margin: -3px 0; border-radius: 9px; border: 2px solid var(--linea-2); background: transparent;
+  display: grid; place-items: center; color: transparent; cursor: pointer; transition: background .15s, border-color .15s, color .15s, transform .15s; }
+.comanda-chulo:hover { border-color: var(--ok); }
+.comanda-chulo:active { transform: scale(.9); }
+.comanda-chulo[aria-checked="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+@media (prefers-color-scheme: dark) { .comanda-chulo[aria-checked="true"] { color: #0e0e10; } }
+/* Cronómetro de la plancha, a la derecha del número de pedido. */
+.comanda-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 2px; }
+.comanda-fila .comanda-num { margin-top: 0; }
+.comanda-crono { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 3px 10px; border-radius: 99px;
+  background: var(--neon); color: #141414; font-weight: 800; font-size: .92rem; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+
+/* ===== Pedidos: bandeja de tareas (lo urgente arriba, una fila por pedido) ===== */
+.bandeja { container: bandeja / inline-size; background: var(--superficie); border: 1px solid var(--linea); border-radius: 18px; margin-bottom: 18px; box-shadow: var(--sombra-1); }
+.bandeja.urgente { border-color: color-mix(in srgb, var(--neon) 55%, transparent); }
+.bandeja-cabeza { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 20px; border: 0; background: none; color: var(--tinta); font: inherit; text-align: left; cursor: pointer; border-radius: 18px 18px 0 0; }
+.bandeja-cabeza:disabled { cursor: default; opacity: 1; }
+.bandeja.urgente .bandeja-cabeza { background: color-mix(in srgb, var(--neon) 9%, transparent); }
+.bandeja-cabeza strong { font-size: 1.05rem; }
+.bandeja-n { font-family: var(--display); font-weight: 800; font-size: .9rem; background: var(--hundido); padding: 1px 10px; border-radius: 99px; }
+.bandeja-ayuda { margin-left: auto; color: var(--tinta-2); font-size: .85rem; font-weight: 600; }
+.bandeja-flecha { display: grid; transition: transform .2s; color: var(--tinta-2); }
+.bandeja-cabeza[aria-expanded="false"] .bandeja-flecha { transform: rotate(-90deg); }
+.bandeja-cabeza[aria-expanded="false"] { border-radius: 18px; }
+
+.bandeja-titulos, .bandeja-fila { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.25fr) 125px 135px minmax(0, 1fr) 100px 300px; gap: 14px; align-items: center; padding: 0 20px; }
+.bandeja-titulos { padding-block: 8px; border-top: 1px solid var(--linea); font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-3); }
+.bandeja-titulos .der, .bf-total { text-align: right; }
+.bandeja-fila { padding-block: 12px; border-top: 1px solid var(--linea); }
+.bandeja-fila.abierta { background: color-mix(in srgb, var(--tinta) 3%, transparent); }
+.bf-pedido { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.bf-ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; color: var(--tinta); }
+.bf-ico.tipo-recoger { background: color-mix(in srgb, var(--neon) 28%, transparent); }
+.bf-ico.tipo-domicilio { background: color-mix(in srgb, var(--turquesa) 24%, transparent); }
+.bf-ico.tipo-mesa { background: color-mix(in srgb, var(--coral) 22%, transparent); }
+.bf-quien, .bf-cliente, .bf-pago { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bf-quien strong, .bf-cliente strong { font-size: .97rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-quien small, .bf-cliente small, .bf-pago small { font-size: .8rem; color: var(--tinta-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bf-flecha { display: grid; color: var(--tinta-3); margin-left: auto; transition: transform .2s; }
+.bandeja-fila.abierta .bf-flecha { transform: rotate(180deg); }
+.bf-agregado { color: var(--turquesa) !important; font-weight: 700; }
+.bf-tiempo { display: flex; align-items: center; gap: 6px; font-size: .9rem; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.bf-tiempo.tarde { color: var(--coral-tinta); font-weight: 700; }
+.bf-total { font-family: var(--display); font-weight: 800; font-size: 1.05rem; white-space: nowrap; }
+.bf-accion { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.bf-accion > .btn { flex: 1; max-width: 300px; }
+.bf-detalle { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px 24px; padding: 4px 0 4px 50px; }
+.caja-items-lista { list-style: none; margin: 0; padding: 6px 14px; border-radius: 14px; background: var(--hundido); }
+.caja-items-lista li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--linea); font-weight: 600; }
+.caja-items-lista li:last-child { border-bottom: 0; }
+.caja-items-lista b { font-family: var(--display); }
+.bf-datos { display: flex; flex-direction: column; gap: 8px; font-size: .9rem; color: var(--tinta-2); }
+.bf-datos span { display: flex; align-items: center; gap: 8px; }
+.bf-datos b { color: var(--tinta); }
+.bf-nota { color: var(--tinta); font-style: italic; }
+
+/* Según el ancho de la bandeja (con o sin menú lateral). Medianas: se esconde la columna de tiempo y la de cliente se angosta. */
+@container bandeja (max-width: 1180px) {
+  .bandeja-titulos, .bandeja-fila { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) 135px minmax(0, 1fr) 95px 300px; }
+  .bandeja-titulos span:nth-child(3), .bf-tiempo { display: none; }
+}
+/* Celular y tableta: cada fila se vuelve una tarjeta con su botón. */
+@container bandeja (max-width: 860px) {
+  .bandeja-titulos { display: none; }
+  .bandeja-cabeza { padding: 12px 14px; }
+  .bandeja-ayuda { display: none; }
+  .bandeja-flecha { margin-left: auto; }
+  .bandeja-fila { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "pedido total" "cliente tiempo" "estado pago" "accion accion" "detalle detalle"; gap: 8px 12px; padding: 14px; }
+  .bf-pedido { grid-area: pedido; }
+  .bf-flecha { margin-left: 4px; }
+  .bf-total { grid-area: total; font-size: 1.1rem; }
+  .bf-cliente { grid-area: cliente; padding-left: 50px; }
+  .bf-tiempo { display: flex; grid-area: tiempo; justify-content: flex-end; font-size: .85rem; }
+  .bf-estado { grid-area: estado; padding-left: 50px; }
+  .bf-pago { grid-area: pago; flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
+  .bf-pago small { display: none; }
+  .bf-accion { grid-area: accion; }
+  .bf-accion > .btn { max-width: none; }
+  .bf-detalle { grid-area: detalle; grid-template-columns: 1fr; padding-left: 0; }
+}
+/* En las filas de la bandeja el menú «…» se abre hacia abajo para que no lo tape la barra de arriba. */
+.bandeja-fila .menu-mas-lista { top: calc(100% + 6px); bottom: auto; transform-origin: 100% 0; z-index: 20; }
+.bf-estado { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Para llevar y domicilios: botón para corregir un pedido que aún no sale de cocina */
+.fuera-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.fuera-botones:empty { display: none; }
+
+/* Pantalla propia para cobrar o despachar un pedido (se llega desde Pedidos) */
+.cobro-pedido-cabeza { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 14px; margin: 6px 0 18px; }
+.cobro-pedido-cabeza h1 { margin: 0; }
+.cobro-pedido { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 20px; align-items: start; }
+.cobro-pedido-detalle .pedido { box-shadow: var(--sombra-1); }
+.cobro-panel { background: var(--superficie); border: 1px solid var(--linea); border-radius: 22px; box-shadow: var(--sombra-1); overflow: hidden; position: sticky; top: 96px; }
+.cobro-panel-cabeza { display: flex; align-items: center; gap: 12px; padding: 18px 20px 6px; }
+.cobro-panel-cabeza h2 { margin: 0; font-size: 1.2rem; }
+.cobro-panel-cabeza p { margin: 2px 0 0; font-size: .88rem; }
+.cobro-panel-cuerpo { padding: 12px 20px 16px; }
+.cobro-panel-pie { display: flex; gap: 10px; padding: 14px 20px 20px; border-top: 1px solid var(--linea); }
+.cobro-panel-pie .btn { flex: 1; }
+@media (max-width: 860px) {
+  .cobro-pedido { grid-template-columns: 1fr; }
+  .cobro-panel { position: static; }
+}
+
+/* Despachar: valor del domicilio opcional y total que paga el cliente */
+.cobro-domi { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--hundido); }
+.cobro-domi .campo { margin-bottom: 4px; }
+.cobro-domi p { margin: 2px 0 0; }

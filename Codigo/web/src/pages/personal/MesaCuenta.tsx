@@ -1,25 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { salon } from '../../api/endpoints';
-import type { MetodoPago } from '../../api/types';
+import type { CuentaMesa, MetodoPago, Personalizacion, Producto } from '../../api/types';
 import { avisar } from '../../components/Avisos';
-import Icono, { type NombreIcono } from '../../components/Icono';
-import PedidoCard from '../../components/PedidoCard';
+import CajaProductos from '../../components/CajaProductos';
+import Frases from '../../components/Frases';
+import Icono from '../../components/Icono';
 import TomarPedido from '../../components/TomarPedido';
-import { Aviso, Hoja, Opcion, Vacio } from '../../components/ui';
-import { dinero, hora, METODOS, PAGO } from '../../lib/format';
+import { Aviso, CampoDinero, Contador, Vacio } from '../../components/ui';
+import { dinero, ESTADO, hora, METODOS, numPedido, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
 import { esAgregado } from '../../lib/mesas';
+import { claveDe, extraDe } from '../../lib/personalizar';
 import { useNegocio } from '../../state/negocio';
 
-const ICONO_PAGO: Record<MetodoPago, NombreIcono> = { EFECTIVO: 'billete', TARJETA: 'tarjeta', NEQUI: 'celular', DAVIPLATA: 'celular', BREB: 'celular' };
+interface Linea { p: Producto; n: number; extra: Personalizacion | null }
 
-// Cuenta de una mesa (TablesScreens.kt): ver pedidos, cargar productos y cobrar.
+// Cuenta de una mesa, como la caja de un restaurante:
+// en PC, los productos a la izquierda y la cuenta con el cobro a la derecha;
+// en el celular, la cuenta y el cobro uno debajo del otro (los productos se agregan en una ventana).
 export default function MesaCuenta() {
   const n = Number(useParams().numero);
   const { datos: cuenta, error, cargando, recargar } = useDatos(() => salon.cuenta(n), 8000, [n]);
   const [agregar, setAgregar] = useState(false);
-  const [facturar, setFacturar] = useState(false);
+  const [lineas, setLineas] = useState<Linea[]>([]);
+  const [nota, setNota] = useState('');
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const envio = useAccion();
+  const [vacia, setVacia] = useState(false);
 
   if (error && !cuenta) return <Aviso>{error}</Aviso>;
   if (cargando || !cuenta) return <div className="esqueleto" style={{ height: 300 }} />;
@@ -27,113 +35,183 @@ export default function MesaCuenta() {
   const datos = [cuenta.zone, cuenta.capacity && `${cuenta.capacity} personas`, cuenta.waiter && `Mesero: ${cuenta.waiter}`,
     cuenta.openedAt && `Abierta desde ${hora(cuenta.openedAt)}`].filter(Boolean).join(' · ');
 
+  const clave = (l: { p: Producto; extra: Personalizacion | null }) => claveDe(l.p.id, l.extra);
+  const sumar = (p: Producto, extra: Personalizacion | null) => setLineas((ls) => {
+    const k = claveDe(p.id, extra);
+    const i = ls.findIndex((l) => clave(l) === k);
+    return i < 0 ? [...ls, { p, n: 1, extra }] : ls.map((l, j) => (j === i ? { ...l, n: Math.min(99, l.n + 1) } : l));
+  });
+  const fijar = (k: string, v: number) => setLineas((ls) => (v <= 0 ? ls.filter((l) => clave(l) !== k) : ls.map((l) => (clave(l) === k ? { ...l, n: v } : l))));
+  const cuantos = (id: number) => lineas.filter((l) => l.p.id === id).reduce((s, l) => s + l.n, 0);
+  const porEnviar = lineas.reduce((s, l) => s + (l.p.price + extraDe(l.extra)) * l.n, 0);
+  const enviar = () => envio.ejecutar(async () => {
+    const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note ? { note: l.extra.note } : {}) } : {}) }));
+    await salon.pedirEnMesa(n, items, nota.trim());
+    avisar(`Pedido enviado a cocina para la mesa ${n}`);
+    setLineas([]); setNota(''); setErrorEnvio(null);
+    recargar();
+  }, setErrorEnvio);
+
+  // Al cobrar, la mesa queda libre: se borra de una vez lo marcado y la cuenta, sin esperar a que recargue.
+  const cobrada = () => {
+    setLineas([]); setNota(''); setErrorEnvio(null);
+    setVacia(true);
+    recargar().finally(() => setVacia(false));
+  };
+  const vista = vacia ? { ...cuenta, orders: [], total: 0, subtotal: 0, inc: 0 } : cuenta;
+
   return (
     <>
       <Link to="/salon" className="btn btn-texto volver"><Icono n="atras" size={18} /> Mesas</Link>
-      <div className="saludo">
+      <div className="caja-cabeza">
         <div>
-          <span className={`punto ${cuenta.orders.length ? 'cerrado' : 'abierto'}`}>{cuenta.orders.length ? 'Ocupada' : 'Libre'}</span>
-          <h1 style={{ marginTop: 8 }}>Mesa {n}</h1>
+          <h1>Mesa {n} <span className={`punto ${vista.orders.length ? 'cerrado' : 'abierto'}`}>{vista.orders.length ? 'Ocupada' : 'Libre'}</span></h1>
           {datos && <p className="muted">{datos}</p>}
         </div>
-        <div className="encabezado-acciones">
-          <button className="btn btn-suave btn-grande" onClick={() => setAgregar(true)}><Icono n="mas" size={18} /> Agregar productos</button>
-          <button className="btn btn-primario btn-grande" disabled={!cuenta.orders.length} onClick={() => setFacturar(true)}><Icono n="cuenta" size={18} /> Cobrar {dinero(cuenta.total)}</button>
-        </div>
+        {/* En el celular los productos se eligen en una ventana. */}
+        <button className="btn btn-suave btn-grande solo-caja-movil" onClick={() => setAgregar(true)}><Icono n="mas" size={18} /> Agregar productos</button>
       </div>
 
-      <div className="grid-2">
-        <div>
-          {cuenta.orders.length === 0 ? (
-            <Vacio icono="mesa"><strong>La mesa no tiene pedidos</strong><button className="btn btn-primario" onClick={() => setAgregar(true)}>Tomar el pedido</button></Vacio>
-          ) : (
-            <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-              {cuenta.orders.map((p) => <PedidoCard key={p.id} p={p} mostrarCliente={false} agregado={esAgregado(p, cuenta.orders)} />)}
-            </div>
+      <div className="caja-pos">
+        <CajaProductos agregar={sumar} cuantos={cuantos} />
+
+        <aside className="caja-cuenta" aria-label={`Cuenta de la mesa ${n}`}>
+          {lineas.length > 0 && (
+            <section className="caja-envio">
+              <h2 className="caja-sub">Por enviar a cocina</h2>
+              {lineas.map((l) => (
+                <div key={clave(l)} className="caja-linea">
+                  <Contador valor={l.n} cambiar={(v) => fijar(clave(l), v)} />
+                  <div className="caja-linea-info"><strong>{l.p.title}</strong><Frases c={l.extra} /></div>
+                  <b className="caja-precio">{dinero((l.p.price + extraDe(l.extra)) * l.n)}</b>
+                </div>
+              ))}
+              <input className="caja-nota" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Indicaciones para la cocina (opcional)" aria-label="Indicaciones para la cocina" />
+              {errorEnvio && <Aviso>{errorEnvio}</Aviso>}
+              <div className="caja-envio-acc">
+                <button className="btn btn-borde" onClick={() => setLineas([])}>Quitar todo</button>
+                <button className="btn btn-coral btn-grande" disabled={envio.ocupado} onClick={enviar}><Icono n="fuego" size={18} /> Enviar a cocina · {dinero(porEnviar)}</button>
+              </div>
+            </section>
           )}
-        </div>
-        <aside className="resumen-pedido">
-          <div className="mi-pedido-cabeza"><h2>Cuenta</h2><span className="muted chico">{cuenta.orders.length} pedidos</span></div>
-          <div className="resumen-filas">
-            <div className="linea"><span className="muted">Subtotal</span><span>{dinero(cuenta.subtotal)}</span></div>
-            {cuenta.inc > 0 && <div className="linea"><span className="muted">Impuesto al consumo</span><span>{dinero(cuenta.inc)}</span></div>}
-            <hr className="separador" />
-            <div className="linea"><span className="muted">Total</span><span className="total">{dinero(cuenta.total)}</span></div>
-            {cuenta.suggestedTip > 0 && <div className="resumen-dato"><Icono n="info" size={16} />Propina sugerida {cuenta.tipRate}% (voluntaria): {dinero(cuenta.suggestedTip)}</div>}
-          </div>
+
+          <section className="caja-items">
+            <h2 className="caja-sub">En la cuenta <span className="muted">{vista.orders.length} {vista.orders.length === 1 ? 'pedido' : 'pedidos'}</span></h2>
+            {vista.orders.length === 0 ? (
+              <Vacio icono="mesa"><strong>La mesa no tiene pedidos</strong><span className="muted chico">Toca los productos para armar el pedido.</span></Vacio>
+            ) : vista.orders.map((o) => (
+              <div key={o.id} className="caja-orden">
+                <div className="caja-orden-cab">
+                  <span>{numPedido(o.id)}{esAgregado(o, vista.orders) ? ' · agregado' : ''}</span>
+                  <span className={`caja-estado e-${o.status.toLowerCase()}`}>{ESTADO[o.status]}</span>
+                </div>
+                {o.items.map((it, i) => (
+                  <div key={i} className="caja-linea">
+                    <span className="caja-cant">{it.quantity}×</span>
+                    <div className="caja-linea-info"><strong>{it.name}</strong><Frases c={it.custom} /></div>
+                    <b className="caja-precio">{dinero(it.price * it.quantity)}</b>
+                  </div>
+                ))}
+                {o.note && <p className="caja-nota-orden">Nota: {o.note}</p>}
+              </div>
+            ))}
+          </section>
+
+          {vista.orders.length > 0 && <PanelCobro key={vista.orders.map((o) => o.id).join('-')} mesa={n} cuenta={vista} pendiente={lineas.length > 0} listo={cobrada} />}
         </aside>
       </div>
 
       {agregar && <TomarPedido destino={{ tipo: 'mesa', mesa: n }} cerrar={() => setAgregar(false)} listo={() => { setAgregar(false); recargar(); }} />}
-      {facturar && (
-        <Facturar mesa={n} total={cuenta.total} subtotal={cuenta.subtotal} propina={cuenta.suggestedTip}
-          cerrar={() => setFacturar(false)} listo={() => { setFacturar(false); recargar(); }} />
-      )}
     </>
   );
 }
 
-function Facturar({ mesa, total, subtotal, propina, cerrar, listo }: {
-  mesa: number; total: number; subtotal: number; propina: number; cerrar: () => void; listo: () => void;
-}) {
+/** Billetes rápidos: los siguientes montos redondos que suele entregar el cliente. */
+function billetes(total: number) {
+  const r = (m: number) => Math.ceil(total / m) * m;
+  return [...new Set([r(10_000), r(20_000), r(50_000), r(100_000)])].filter((v) => v > total).slice(0, 3);
+}
+
+function PanelCobro({ mesa, cuenta, pendiente, listo }: { mesa: number; cuenta: CuentaMesa; pendiente: boolean; listo: () => void }) {
   const { negocio } = useNegocio();
   const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
-  const [pago, setPago] = useState<MetodoPago>(medios[0]);
-  const maxTip = Math.floor(subtotal * 0.1);
-  // Siempre empieza sin propina: solo se suma si el cliente la acepta y el cajero la elige.
-  const [tip, setTip] = useState(0);
-  const [verPropina, setVerPropina] = useState(false);
-  const botonPropina = useRef<HTMLButtonElement>(null);
+  const [elegido, setElegido] = useState<MetodoPago | null>(null);
+  const pago = elegido && medios.includes(elegido) ? elegido : medios[0];
+  const { subtotal } = cuenta;
+  // En el local no se cobra propina.
+  const total = cuenta.total;
+
+  // Efectivo: cuánto entregó el cliente, para calcular las vueltas (no se guarda en el servidor).
+  const [recibido, setRecibido] = useState<number | 'otro' | null>(null);
+  const [otro, setOtro] = useState('');
+  const entregado = recibido === 'otro' ? (otro ? Number(otro) : null) : recibido;
+  const vueltas = entregado != null ? entregado - total : null;
+  useEffect(() => { setRecibido(null); setOtro(''); }, [total, pago]);
+
+  // El cobro cierra la mesa: se toca dos veces para no cobrar por error.
+  const [confirmar, setConfirmar] = useState(false);
+  useEffect(() => { if (!confirmar) return; const t = setTimeout(() => setConfirmar(false), 5000); return () => clearTimeout(t); }, [confirmar]);
   const [error, setError] = useState<string | null>(null);
+  const [obs, setObs] = useState('');
   const { ocupado, ejecutar } = useAccion();
-  useEffect(() => { if (!medios.includes(pago)) setPago(medios[0]); }, [medios, pago]);
-  const opciones = [{ t: 'Sin propina', v: 0 }, { t: '5 %', v: Math.round(subtotal * 0.05) }, { t: '10 %', v: maxTip }];
-  // Si el negocio sugiere otro porcentaje (por ejemplo 8 %), también se puede elegir.
-  const sugerida = Math.min(maxTip, Math.round(propina));
-  if (sugerida > 0 && !opciones.some((o) => o.v === sugerida)) opciones.push({ t: 'Sugerida', v: sugerida });
-  opciones.sort((a, b) => a.v - b.v);
-  const elegida = opciones.find((o) => o.v === tip) ?? opciones[0];
+  const falta = pago === 'EFECTIVO' && vueltas != null && vueltas < 0;
+
+  const cobrar = () => {
+    if (!confirmar) { setConfirmar(true); return; }
+    ejecutar(async () => {
+      const r = await salon.facturar(mesa, pago, 0, obs.trim());
+      avisar(`Mesa ${mesa} cobrada: ${dinero(r.total)} en ${PAGO[r.paymentMethod]}. Quedó libre.`);
+      setConfirmar(false);
+      listo();
+    }, (m) => { setError(m); setConfirmar(false); });
+  };
 
   return (
-    <Hoja titulo={`Cobrar mesa ${mesa}`} icono="cuenta" tono="ok" cerrar={cerrar}
-      pie={<button className="btn btn-primario btn-grande" disabled={ocupado}
-        onClick={() => ejecutar(async () => {
-          const r = await salon.facturar(mesa, pago, tip);
-          avisar(`Mesa ${mesa} cobrada: ${dinero(r.total)} en ${PAGO[r.paymentMethod]}. Quedó libre.`);
-          listo();
-        }, setError)}>
-        <Icono n="check" size={18} /> Confirmar pago · {dinero(total + tip)}
-      </button>}>
-      <div className="form">
-        <div>
-          <span className="campo-label">¿Cómo paga?</span>
-          <div className="opciones" style={{ marginTop: 8 }}>
-            {medios.map((m) => <Opcion key={m} icono={ICONO_PAGO[m]} titulo={PAGO[m]} sel={pago === m} onClick={() => setPago(m)} />)}
-          </div>
-        </div>
-        <div>
-          <span className="campo-label" id="propina-titulo">Propina voluntaria (la decide el cliente)</span>
-          <div className={`propina ${verPropina ? 'abierta' : ''}`}>
-            <button ref={botonPropina} type="button" className="propina-actual" id="propina-actual" aria-expanded={verPropina}
-              aria-labelledby="propina-titulo propina-actual" onClick={() => setVerPropina(!verPropina)}>
-              <strong>{elegida.t}</strong><span>{dinero(tip)}</span><Icono n="abajo" size={16} />
-            </button>
-            {/* Siempre está montada para que abra y cierre con la misma suavidad; cerrada no recibe foco ni clics. */}
-            <div className="propina-pliegue" inert={!verPropina}>
-              <div className="propina-lista" role="group" aria-labelledby="propina-titulo">
-                {opciones.map((o) => (
-                  <button key={o.t} type="button" aria-pressed={o === elegida} className={o === elegida ? 'sel' : ''}
-                    onClick={() => { setTip(o.v); setVerPropina(false); botonPropina.current?.focus(); }}>
-                    <strong>{o.t}</strong><span>{dinero(o.v)}</span>{o === elegida && <Icono n="check" size={18} />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="gran-total"><span className="muted">A cobrar</span><strong>{dinero(total + tip)}</strong></div>
-        {error && <Aviso>{error}</Aviso>}
+    <section className="caja-cobro" aria-label="Cobrar">
+      <div className="caja-totales">
+        <div className="linea"><span>Subtotal</span><span>{dinero(subtotal)}</span></div>
+        {cuenta.inc > 0 && <div className="linea"><span>Impuesto al consumo</span><span>{dinero(cuenta.inc)}</span></div>}
+        <div className="linea caja-total"><span>Total</span><strong>{dinero(total)}</strong></div>
       </div>
-    </Hoja>
+
+      <div className="caja-bloque">
+        <span className="caja-etiqueta" id="caja-pago">¿Cómo paga?</span>
+        <div className="caja-opciones caja-metodos" role="group" aria-labelledby="caja-pago">
+          {medios.map((m) => <button key={m} type="button" aria-pressed={pago === m} className={pago === m ? 'sel' : ''} onClick={() => setElegido(m)}>{PAGO[m]}</button>)}
+        </div>
+      </div>
+
+      {pago === 'EFECTIVO' && (
+        <div className="caja-bloque">
+          <span className="caja-etiqueta" id="caja-recibido">Recibido</span>
+          <div className="caja-opciones caja-billetes" role="group" aria-labelledby="caja-recibido">
+            <button type="button" aria-pressed={recibido === total} className={recibido === total ? 'sel' : ''} onClick={() => setRecibido(total)}>Exacto</button>
+            {billetes(total).map((b) => <button key={b} type="button" aria-pressed={recibido === b} className={recibido === b ? 'sel' : ''} onClick={() => setRecibido(b)}>{dinero(b)}</button>)}
+            <button type="button" aria-pressed={recibido === 'otro'} className={recibido === 'otro' ? 'sel' : ''} onClick={() => setRecibido('otro')}>Otro</button>
+          </div>
+          {recibido === 'otro' && <div style={{ marginTop: 8 }}><CampoDinero valor={otro} cambiar={setOtro} placeholder="¿Cuánto entregó?" autoFocus /></div>}
+          {vueltas != null && (
+            <div className={`caja-vueltas ${falta ? 'falta' : ''}`} role="status">
+              <span>{falta ? 'Faltan' : 'Vueltas'}</span><strong>{dinero(Math.abs(vueltas))}</strong>
+            </div>
+          )}
+        </div>
+      )}
+
+      <label className="caja-bloque caja-obs">
+        <span className="caja-etiqueta">Observaciones <span className="muted">(opcional)</span></span>
+        <textarea value={obs} onChange={(e) => setObs(e.target.value)} maxLength={200} rows={2} placeholder="Agregar observaciones" />
+      </label>
+
+      {pendiente && <p className="caja-aviso"><Icono n="info" size={16} /> Hay productos sin enviar a cocina. Envíalos o quítalos antes de cobrar.</p>}
+      {error && <Aviso>{error}</Aviso>}
+      <div className="caja-cobrar-pie">
+        <button className={`btn btn-primario btn-grande caja-cobrar ${confirmar ? 'confirmar' : ''}`} disabled={ocupado || pendiente || falta} onClick={cobrar}>
+          <Icono n={confirmar ? 'check' : 'cuenta'} size={18} />
+          {confirmar ? `Toca otra vez para cobrar ${dinero(total)}` : `Cobrar ${dinero(total)} · ${PAGO[pago]}`}
+        </button>
+        <p className="muted chico caja-pie">Al cobrar, la mesa queda libre.</p>
+      </div>
+    </section>
   );
 }

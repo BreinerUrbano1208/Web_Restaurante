@@ -2,19 +2,16 @@ import { pedidos } from '../../api/endpoints';
 import type { Estado, Pedido } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
-import BebidasCard from '../../components/BebidasCard';
-import GrupoMesa from '../../components/GrupoMesa';
-import PedidoCard from '../../components/PedidoCard';
+import Comanda from '../../components/Comanda';
 import { Aviso } from '../../components/ui';
 import { numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
-import { esBebida } from '../../lib/categoria';
-import { agruparPorMesa, esAgregado, mesaCompleta, otrosDeMesa } from '../../lib/mesas';
+import { agruparPorMesa, esAgregado } from '../../lib/mesas';
 import { porSalida } from '../../lib/ordenPedidos';
 
 const COLUMNAS: { estado: Estado; titulo: string; clase: string; icono: NombreIcono; vacio: string; siguiente?: Estado; boton?: string; botonIcono?: NombreIcono }[] = [
   { estado: 'RECIBIDO', titulo: 'Nuevos', clase: 'col-nuevos', icono: 'campana', vacio: 'Sin pedidos nuevos', siguiente: 'EN_PREPARACION', boton: 'Empezar', botonIcono: 'fuego' },
-  { estado: 'EN_PREPARACION', titulo: 'En la plancha', clase: 'col-preparando', icono: 'fuego', vacio: 'Nada en preparación', siguiente: 'LISTO', boton: 'Está listo', botonIcono: 'check' },
+  { estado: 'EN_PREPARACION', titulo: 'En la plancha', clase: 'col-preparando', icono: 'fuego', vacio: 'Nada en preparación', siguiente: 'LISTO', boton: 'Listo', botonIcono: 'check' },
   { estado: 'LISTO', titulo: 'Listos para entregar', clase: 'col-listos', icono: 'check', vacio: 'Nada esperando' },
 ];
 
@@ -25,20 +22,15 @@ export default function Cocina() {
   const enCocina = (datos ?? []).filter((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status))
     .sort((a, b) => a.createdAt - b.createdAt);
 
-  const avanzar = (p: Pedido, a: Estado) => ejecutar(async () => {
-    const nuevo = await pedidos.cambiarEstado(p.id, a);
-    setDatos((ds) => (ds ?? []).map((x) => (x.id === p.id ? nuevo : x)));
-    avisar(a === 'LISTO' ? `${numPedido(p.id)} listo para entregar` : `${numPedido(p.id)} a la plancha`);
-  });
-
-  // Una mesa se empieza completa: todos sus pedidos nuevos pasan juntos a la plancha.
-  const empezarMesa = (ps: Pedido[]) => ejecutar(async () => {
-    const rs = await Promise.allSettled(ps.map((p) => pedidos.cambiarEstado(p.id, 'EN_PREPARACION')));
-    const listos = new Map(rs.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
-    setDatos((ds) => (ds ?? []).map((x) => listos.get(x.id) ?? x));
+  // Una mesa con varios pedidos va en una sola comanda: el botón los avanza todos juntos.
+  const avanzar = (ps: Pedido[], a: Estado) => ejecutar(async () => {
+    const rs = await Promise.allSettled(ps.map((p) => pedidos.cambiarEstado(p.id, a)));
+    const hechos = new Map(rs.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
+    setDatos((ds) => (ds ?? []).map((x) => hechos.get(x.id) ?? x));
     const fallo = rs.findIndex((r) => r.status === 'rejected');
-    if (fallo >= 0) throw new Error(`El pedido ${numPedido(ps[fallo].id)} de la mesa ${ps[fallo].tableNumber} no se pudo empezar. Intenta de nuevo.`);
-    avisar(`Mesa ${ps[0].tableNumber} completa a la plancha`);
+    if (fallo >= 0) throw new Error(`El pedido ${numPedido(ps[fallo].id)} no se pudo actualizar. Intenta de nuevo.`);
+    const quien = ps.length > 1 ? `Mesa ${ps[0].tableNumber}` : numPedido(ps[0].id);
+    avisar(a === 'LISTO' ? `${quien} listo para entregar` : `${quien} a la plancha`);
   });
 
   const cuantos = (e: Estado) => enCocina.filter((p) => p.status === e).length;
@@ -71,31 +63,11 @@ export default function Cocina() {
               {cargando && !datos && <div className="esqueleto" style={{ height: 180 }} />}
               {datos && lista.length === 0 && <div className="columna-vacia"><Icono n={c.icono} size={28} />{c.vacio}</div>}
               {agruparPorMesa(lista).map((g) => (
-                <GrupoMesa key={g[0].id} mesa={g[0].tableNumber} cuantos={g.length} completa={mesaCompleta(g[0], enCocina)}
-                  pie={c.estado === 'RECIBIDO' && (
-                    <button className="btn btn-primario btn-siguiente" disabled={ocupado} onClick={() => empezarMesa(g)}>
-                      <Icono n="fuego" size={19} /> Empezar toda la mesa
-                    </button>
-                  )}>
-                  {g.map((p) => {
-                    const agregado = esAgregado(p, enCocina);
-                    // En los nuevos de una mesa con varios pedidos hay un solo botón para todos (abajo del grupo).
-                    const boton = c.siguiente && !(c.estado === 'RECIBIDO' && g.length > 1) && (
-                      <button className={`btn ${c.estado === 'RECIBIDO' ? 'btn-primario' : 'btn-suave'} btn-siguiente`} disabled={ocupado} onClick={() => avanzar(p, c.siguiente!)}>
-                        <Icono n={c.botonIcono!} size={19} /> {c.boton}
-                      </button>
-                    );
-                    // Solo bebidas: tarjeta pequeña, para que los platos resalten más.
-                    if (p.items.length > 0 && p.items.every((it) => esBebida(it.category))) {
-                      return <BebidasCard key={p.id} p={p} agregado={agregado}>{boton}</BebidasCard>;
-                    }
-                    return (
-                      <PedidoCard key={p.id} p={p} mostrarCliente={false} mostrarPrecio={false} bebidasChicas agregado={agregado} otros={otrosDeMesa(p, enCocina)}>
-                        {boton}
-                      </PedidoCard>
-                    );
-                  })}
-                </GrupoMesa>
+                <Comanda key={g.map((p) => p.id).join('-')} ps={g} agregados={new Set(g.filter((p) => esAgregado(p, enCocina)).map((p) => p.id))}>
+                  {c.siguiente && (
+                    <button className="btn btn-primario btn-siguiente" disabled={ocupado} onClick={() => avanzar(g, c.siguiente!)}>{c.boton}</button>
+                  )}
+                </Comanda>
               ))}
             </section>
           );

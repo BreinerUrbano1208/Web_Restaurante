@@ -50,6 +50,25 @@ const MENU: Record<Rol | 'anonimo', { a: string; texto: string; icono: NombreIco
   ],
 };
 
+// Menú izquierdo del administrador en PC: todos los apartados, separados en el día a día y la configuración.
+const MENU_ADMIN: { grupo: string | null; enlaces: { a: string; texto: string; icono: NombreIcono }[] }[] = [
+  { grupo: null, enlaces: [{ a: '/admin', texto: 'Inicio', icono: 'casa' }] },
+  { grupo: 'El día', enlaces: [
+    { a: '/pedidos', texto: 'Pedidos', icono: 'bolsa' },
+    { a: '/cocina', texto: 'Cocina', icono: 'fuego' },
+    { a: '/salon', texto: 'Mesas', icono: 'mesa' },
+    { a: '/caja', texto: 'Caja', icono: 'billete' },
+    { a: '/reservas', texto: 'Reservas', icono: 'calendario' },
+  ] },
+  { grupo: 'El negocio', enlaces: [
+    { a: '/admin/productos', texto: 'Productos', icono: 'hamburguesa' },
+    { a: '/admin/mesas', texto: 'Configurar mesas', icono: 'mesa' },
+    { a: '/admin/personal', texto: 'Personal', icono: 'personas' },
+    { a: '/admin/historial', texto: 'Historial', icono: 'historial' },
+    { a: '/admin/negocio', texto: 'Negocio', icono: 'ajustes' },
+  ] },
+];
+
 /** Nombre de la marca: el apóstrofo de “e'” va en coral. */
 // Como en el logo: la primera palabra ("Chimba") en amarillo neón y el resto en blanco/tinta.
 function NombreMarca({ nombre }: { nombre: string }) {
@@ -64,6 +83,9 @@ export default function Layout() {
   const { unidades, vaciar } = useCarrito();
   const ir = useNavigate();
   const ubicacion = useLocation();
+  // Pantallas que viven dentro de una sección del menú: el menú marca la sección de donde se llegó.
+  const seccion = /^\/(mesa|fuera)\//.test(ubicacion.pathname) ? '/salon' : null;
+  const marcar = (a: string) => ({ isActive }: { isActive: boolean }) => (isActive || a === seccion ? 'activa' : '');
   const { pathname } = ubicacion;
   const { abrirCarrito, tienda } = useTienda();
   const busqueda = new URLSearchParams(ubicacion.search);
@@ -89,7 +111,21 @@ export default function Layout() {
     : null;
 
   return (
-    <div className={`app ${abajo ? 'con-nav-abajo' : ''} ${esCliente || enEntrar ? 'es-cliente' : 'es-personal'}`}>
+    <div className={`app ${abajo ? 'con-nav-abajo' : ''} ${esCliente || enEntrar ? 'es-cliente' : 'es-personal'} ${rol === 'admin' ? 'con-menu-lado' : ''}`}>
+      {rol === 'admin' && (
+        <nav className="menu-lado" aria-label="Apartados del administrador">
+          {MENU_ADMIN.map((g) => (
+            <div key={g.grupo ?? 'inicio'} className="menu-lado-grupo">
+              {g.grupo && <span className="menu-lado-titulo">{g.grupo}</span>}
+              {g.enlaces.map((e) => (
+                <NavLink key={e.a} to={e.a} end={e.a === '/admin'} className={marcar(e.a)}>
+                  <Icono n={e.icono} size={19} /> {e.texto}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+      )}
       <header className="barra">
         <div className="barra-fila">
           <NavLink to="/" className="marca">
@@ -154,7 +190,7 @@ export default function Layout() {
         ) : !enEntrar && rol !== 'admin' && enlaces.length > 1 && (
           <nav className="pestanas" aria-label="Secciones" ref={deslizarSecciones}>
             {enlaces.map((e) => (
-              <NavLink key={e.a} to={e.a} end={e.a === '/admin'} className={({ isActive }) => (isActive ? 'activa' : '')}>
+              <NavLink key={e.a} to={e.a} end={e.a === '/admin'} className={marcar(e.a)}>
                 <Icono n={e.icono} size={16} /> {e.texto}
               </NavLink>
             ))}
@@ -166,7 +202,7 @@ export default function Layout() {
         {/* El administrador oye lo de cocina en la pantalla de Cocina y lo del cajero en las demás. */}
         {!enEntrar && rol && rol !== 'cliente' && <Sonidos key={rol} rol={rol !== 'admin' ? rol : pathname === '/cocina' ? 'cocina' : 'cajero'} />}
         <div key={pathname} className="entra">
-          {volver && <Link to={volver.a} className="btn btn-texto volver"><Icono n="atras" size={18} /> {volver.texto}</Link>}
+          {volver && <Link to={volver.a} className={`btn btn-texto volver ${rol === 'admin' ? 'solo-sin-menu-lado' : ''}`}><Icono n="atras" size={18} /> {volver.texto}</Link>}
           <Outlet />
         </div>
       </main>
@@ -178,7 +214,7 @@ export default function Layout() {
               {unidades > 0 && <span key={unidades} className="burbuja">{unidades}</span>}
             </button>
             ) : (
-            <NavLink key={e.a} to={e.a} className={({ isActive }) => (isActive ? 'activa' : '')}>
+            <NavLink key={e.a} to={e.a} className={marcar(e.a)}>
               <span className="nav-ico"><Icono n={e.icono} size={20} /></span>
               {e.texto}
             </NavLink>
