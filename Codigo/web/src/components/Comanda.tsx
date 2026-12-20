@@ -75,7 +75,7 @@ export default function Comanda({ ps, agregados, children }: { ps: Pedido[]; agr
           );
         })}
       </ul>
-      {notas.map((x) => <p key={x.id} className={`comanda-nota ${agregados.has(x.id) ? 'comanda-de-agregado' : ''}`}>{ps.length > 1 && <b>{numPedido(x.id)}: </b>}{x.note}</p>)}
+      {notas.map((x) => <p key={x.id} className={`comanda-nota ${agregados.has(x.id) ? 'comanda-de-agregado' : ''}`}><b>Nota del pedido{ps.length > 1 && ` ${numPedido(x.id)}`}:</b> {x.note}</p>)}
       {children && <div className="comanda-accion">{children}</div>}
     </article>
   );

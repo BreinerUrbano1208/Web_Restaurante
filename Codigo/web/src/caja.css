@@ -252,3 +252,12 @@
 @media (max-width: 900px) {
   .conf-menu .conf-grupo + .conf-item { border-top: 0; }
 }
+
+/* Nota general del pedido en la comanda: resalta igual que las notas de cada producto */
+.comanda .comanda-nota {
+  margin: 10px 0 0; padding: 6px 12px; border-radius: 10px;
+  background: var(--alerta-suave); color: var(--alerta);
+  font-size: .85rem; font-weight: 600; font-style: italic; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.comanda .comanda-nota b { font-weight: 800; }
