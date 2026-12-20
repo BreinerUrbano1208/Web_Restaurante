@@ -10,8 +10,9 @@ import TomarPedido from '../../components/TomarPedido';
 import { Aviso, CampoDinero, Contador, Vacio } from '../../components/ui';
 import { dinero, ESTADO, hora, METODOS, numPedido, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
+import { useBorradorMesa } from '../../lib/borradorMesa';
 import { esAgregado } from '../../lib/mesas';
-import { claveDe, extraDe } from '../../lib/personalizar';
+import { claveDe, extraDe, MAX_NOTA, vacia as sinCambios } from '../../lib/personalizar';
 import { useNegocio } from '../../state/negocio';
 
 interface Linea { p: Producto; n: number; extra: Personalizacion | null }
@@ -23,8 +24,9 @@ export default function MesaCuenta() {
   const n = Number(useParams().numero);
   const { datos: cuenta, error, cargando, recargar } = useDatos(() => salon.cuenta(n), 8000, [n]);
   const [agregar, setAgregar] = useState(false);
-  const [lineas, setLineas] = useState<Linea[]>([]);
-  const [nota, setNota] = useState('');
+  // Lo que se va armando para la mesa queda guardado aunque se cambie de apartado.
+  const [lineas, setLineas] = useBorradorMesa<Linea>(n);
+  const [notaAbierta, setNotaAbierta] = useState<number | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const envio = useAccion();
   const [vacia, setVacia] = useState(false);
@@ -41,20 +43,29 @@ export default function MesaCuenta() {
     const i = ls.findIndex((l) => clave(l) === k);
     return i < 0 ? [...ls, { p, n: 1, extra }] : ls.map((l, j) => (j === i ? { ...l, n: Math.min(99, l.n + 1) } : l));
   });
-  const fijar = (k: string, v: number) => setLineas((ls) => (v <= 0 ? ls.filter((l) => clave(l) !== k) : ls.map((l) => (clave(l) === k ? { ...l, n: v } : l))));
+  const fijar = (k: string, v: number) => {
+    if (v <= 0) setNotaAbierta(null);
+    setLineas((ls) => (v <= 0 ? ls.filter((l) => clave(l) !== k) : ls.map((l) => (clave(l) === k ? { ...l, n: v } : l))));
+  };
+  // Nota para un producto (sin cebolla, bien asado…): va con ese producto a la cocina.
+  const notaDe = (i: number, texto: string) => setLineas((ls) => ls.map((l, j) => {
+    if (j !== i) return l;
+    const extra: Personalizacion = { remove: l.extra?.remove ?? [], choices: l.extra?.choices ?? [], ...(texto ? { note: texto } : {}) };
+    return { ...l, extra: sinCambios(extra) ? null : extra };
+  }));
   const cuantos = (id: number) => lineas.filter((l) => l.p.id === id).reduce((s, l) => s + l.n, 0);
   const porEnviar = lineas.reduce((s, l) => s + (l.p.price + extraDe(l.extra)) * l.n, 0);
   const enviar = () => envio.ejecutar(async () => {
-    const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note ? { note: l.extra.note } : {}) } : {}) }));
-    await salon.pedirEnMesa(n, items, nota.trim());
+    const items = lineas.map((l) => ({ productId: l.p.id, quantity: l.n, ...(l.extra ? { remove: l.extra.remove, choices: l.extra.choices.map((c) => ({ group: c.group, option: c.option })), ...(l.extra.note?.trim() ? { note: l.extra.note.trim() } : {}) } : {}) }));
+    await salon.pedirEnMesa(n, items, '');
     avisar(`Pedido enviado a cocina para la mesa ${n}`);
-    setLineas([]); setNota(''); setErrorEnvio(null);
+    setLineas([]); setNotaAbierta(null); setErrorEnvio(null);
     recargar();
   }, setErrorEnvio);
 
   // Al cobrar, la mesa queda libre: se borra de una vez lo marcado y la cuenta, sin esperar a que recargue.
   const cobrada = () => {
-    setLineas([]); setNota(''); setErrorEnvio(null);
+    setLineas([]); setNotaAbierta(null); setErrorEnvio(null);
     setVacia(true);
     recargar().finally(() => setVacia(false));
   };
@@ -79,14 +90,28 @@ export default function MesaCuenta() {
           {lineas.length > 0 && (
             <section className="caja-envio">
               <h2 className="caja-sub">Por enviar a cocina</h2>
-              {lineas.map((l) => (
-                <div key={clave(l)} className="caja-linea">
-                  <Contador valor={l.n} cambiar={(v) => fijar(clave(l), v)} />
-                  <div className="caja-linea-info"><strong>{l.p.title}</strong><Frases c={l.extra} /></div>
-                  <b className="caja-precio">{dinero((l.p.price + extraDe(l.extra)) * l.n)}</b>
-                </div>
-              ))}
-              <input className="caja-nota" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Indicaciones para la cocina (opcional)" aria-label="Indicaciones para la cocina" />
+              {lineas.map((l, i) => {
+                const abierta = notaAbierta === i;
+                const conNota = l.extra?.note?.trim();
+                return (
+                  <div key={i} className="caja-linea fuera-linea">
+                    <Contador valor={l.n} cambiar={(v) => fijar(clave(l), v)} />
+                    <div className="caja-linea-info">
+                      <strong>{l.p.title}</strong><Frases c={l.extra ? { ...l.extra, note: undefined } : null} />
+                      {!abierta && conNota && <span className="lleva-nota-txt">Nota: {conNota}</span>}
+                    </div>
+                    <button type="button" className={`lleva-nota-btn ${conNota ? 'tiene' : ''}`} aria-expanded={abierta}
+                      aria-label={`Nota para ${l.p.title}`} title="Nota para este producto" onClick={() => setNotaAbierta(abierta ? null : i)}>
+                      <Icono n="nota" size={18} />
+                    </button>
+                    <b className="caja-precio">{dinero((l.p.price + extraDe(l.extra)) * l.n)}</b>
+                    {abierta && (
+                      <input className="lleva-nota" autoFocus value={l.extra?.note ?? ''} maxLength={MAX_NOTA} placeholder={`Nota para ${l.p.title}: sin cebolla, bien asado…`}
+                        onChange={(e) => notaDe(i, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setNotaAbierta(null); } }} />
+                    )}
+                  </div>
+                );
+              })}
               {errorEnvio && <Aviso>{errorEnvio}</Aviso>}
               <div className="caja-envio-acc">
                 <button className="btn btn-borde" onClick={() => setLineas([])}>Quitar todo</button>

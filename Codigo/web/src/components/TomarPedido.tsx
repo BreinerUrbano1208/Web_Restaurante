@@ -11,6 +11,7 @@ import Frases from './Frases';
 import Icono from './Icono';
 import { Campo, Contador, Hoja, Miniatura } from './ui';
 import { useDeslizarLado } from '../lib/deslizarLado';
+import { useBorradorMesa } from '../lib/borradorMesa';
 
 interface Linea { p: Producto; n: number; extra: Personalizacion | null }
 
@@ -23,7 +24,8 @@ export type Destino = { tipo: 'mesa'; mesa: number } | { tipo: 'recoger' | 'domi
 export default function TomarPedido({ destino, editar, cerrar, listo }: { destino: Destino; editar?: Pedido; cerrar: () => void; listo: () => void }) {
   const deslizarCats = useDeslizarLado<HTMLDivElement>();
   const { datos: productos } = useDatos(publico.productos);
-  const [lineas, setLineas] = useState<Linea[]>([]);
+  // En una mesa, lo que se va armando queda guardado aunque se cierre la ventana o se cambie de apartado.
+  const [lineas, setLineas] = useBorradorMesa<Linea>(destino.tipo === 'mesa' && !editar ? destino.mesa : null);
   const [eligiendo, setEligiendo] = useState<Producto | null>(null);
   const [nota, setNota] = useState(editar?.note ?? '');
   // Nota de un solo producto: se despliega debajo de su línea para no ocupar espacio.
@@ -103,6 +105,7 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
         avisar(`Pedido ${numPedido(p.id)} actualizado. Cocina ya ve el cambio`);
       } else if (destino.tipo === 'mesa') {
         await salon.pedirEnMesa(destino.mesa, items, nota);
+        setLineas([]); // ya salió a cocina: se borra lo guardado de la mesa
         avisar(`Pedido enviado a cocina para la mesa ${destino.mesa}`);
       } else {
         const p = await salon.pedirFuera({
