@@ -110,7 +110,8 @@
   .nav-abajo a.activa { color: var(--marca-tinta); }
   .nav-abajo a.activa .nav-ico { background: var(--marca-suave); transform: translateY(-1px); }
   .nav-abajo .burbuja { position: absolute; top: 2px; left: calc(50% + 8px); }
-  .con-nav-abajo .contenido { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  /* Solo lo que ocupa la barra de abajo (unos 72 px) más un respiro: sin franja vacía al final. */
+  .con-nav-abajo .contenido { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
   html:has(.con-nav-abajo) { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .con-nav-abajo .barra-carrito { bottom: calc(78px + env(safe-area-inset-bottom)); }
   .con-nav-abajo .barra-derecha .carrito-btn { display: none; }

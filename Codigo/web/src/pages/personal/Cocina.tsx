@@ -3,6 +3,7 @@ import type { Estado, Pedido } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
 import Pato from '../../components/Pato';
+import Deslizar from '../../components/Deslizar';
 import Comanda from '../../components/Comanda';
 import { Aviso } from '../../components/ui';
 import { numPedido } from '../../lib/format';
@@ -66,7 +67,9 @@ export default function Cocina() {
               {agruparPorMesa(lista).map((g) => (
                 <Comanda key={g.map((p) => p.id).join('-')} ps={g} agregados={new Set(g.filter((p) => esAgregado(p, enCocina)).map((p) => p.id))}>
                   {c.siguiente && (
-                    <button className="btn btn-primario btn-siguiente" disabled={ocupado} onClick={() => avanzar(g, c.siguiente!)}>{c.boton}</button>
+                    c.siguiente === 'LISTO'
+                      ? <Deslizar texto="Desliza: pedido listo" icono="check" tono="ok" disabled={ocupado} alConfirmar={() => avanzar(g, 'LISTO')} />
+                      : <button className="btn btn-primario btn-siguiente" disabled={ocupado} onClick={() => avanzar(g, c.siguiente!)}>{c.boton}</button>
                   )}
                 </Comanda>
               ))}

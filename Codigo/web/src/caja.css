@@ -293,3 +293,29 @@
 .aviso .pato-aviso { margin-right: 4px; }
 .columna-vacia .pato { margin: 0 auto 6px; }
 @media (max-width: 600px) { .acceso-escena .pato-escena { margin-top: 76px; width: min(300px, 86%); } }
+
+/* ---------- Botón deslizante (liberar/cobrar mesa, «Listo» en cocina) ---------- */
+.desliza { position: relative; display: flex; align-items: center; width: 100%; min-height: 56px; padding: 4px; border-radius: 99px; overflow: hidden; user-select: none; -webkit-user-select: none;
+  background: color-mix(in srgb, var(--neon) 16%, var(--hundido)); border: 1px solid color-mix(in srgb, var(--neon) 55%, transparent); }
+.desliza.tono-ok { background: color-mix(in srgb, var(--ok) 14%, var(--hundido)); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.desliza-relleno { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--neon); opacity: .5; transition: width .25s var(--salida, ease-out); }
+.desliza.tono-ok .desliza-relleno { background: var(--ok); opacity: .35; }
+.desliza-texto { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 60px; font-weight: 800; font-size: .98rem; color: var(--tinta); text-align: center; line-height: 1.2; pointer-events: none; }
+.desliza-texto::after { content: ' →'; opacity: .55; }
+.desliza-bolita { position: relative; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; cursor: grab; touch-action: none;
+  background: var(--neon); color: #16140f; box-shadow: 0 6px 16px -6px rgb(0 0 0 / 45%); transition: transform .25s var(--salida, ease-out); }
+.desliza.tono-ok .desliza-bolita { background: var(--ok); color: #fff; }
+.desliza.arrastrando .desliza-bolita, .desliza.arrastrando .desliza-relleno { transition: none; }
+.desliza.arrastrando .desliza-bolita { cursor: grabbing; }
+.desliza-bolita:focus-visible { outline: 3px solid var(--turquesa); outline-offset: 2px; }
+.desliza.hecho .desliza-relleno { opacity: .8; }
+.desliza.apagado { opacity: .5; }
+.desliza.apagado .desliza-bolita { cursor: not-allowed; }
+/* Mientras no se arrastra, la bolita «invita» moviéndose un poco hacia la derecha. */
+.desliza:not(.arrastrando):not(.hecho):not(.apagado) .desliza-bolita { animation: desliza-invita 2.6s ease-in-out infinite; }
+@keyframes desliza-invita { 0%, 70%, 100% { translate: 0; } 82% { translate: 10px; } }
+@media (prefers-reduced-motion: reduce) { .desliza-bolita, .desliza-relleno { transition: none; } .desliza .desliza-bolita { animation: none !important; } }
+.caja-confirmar { display: grid; gap: 6px; justify-items: center; }
+.comanda-accion .desliza { min-height: 54px; }
+.desliza-texto { display: flex; justify-content: center; gap: 6px; padding: 0 16px 0 64px; }
+.desliza-texto::after { content: '→'; }

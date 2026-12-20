@@ -152,7 +152,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pestanas a { position: relative; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; padding: 8px 14px; border-radius: 99px; text-decoration: none; color: var(--tinta-2); font-weight: 600; font-size: .92rem; transition: background .2s var(--salida), color .2s var(--salida); }
 .pestanas a:hover { background: var(--hundido); color: var(--tinta); }
 .pestanas a.activa { background: var(--marca-suave); color: var(--marca-tinta); }
-.contenido { flex: 1; width: 100%; max-width: 1360px; margin: 0 auto; padding: 28px 24px 112px; }
+.contenido { flex: 1; width: 100%; max-width: 1360px; margin: 0 auto; padding: 28px 24px 40px; }
 .entra { animation: entrar .42s var(--salida) both; }
 @keyframes entrar { from { opacity: 0; transform: translateY(10px); } }
 
@@ -435,7 +435,7 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 560px) {
   .barra-fila { padding: 10px 14px; }
   .pestanas { padding: 0 14px 8px; }
-  .contenido { padding: 20px 14px 108px; }
+  .contenido { padding: 20px 14px 32px; }
   .carrito-btn span:not(.burbuja) { display: none; }
   .quien { display: none; }
   .marca { gap: 8px; min-width: 0; }

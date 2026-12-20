@@ -4,6 +4,7 @@ import { salon } from '../../api/endpoints';
 import type { CuentaMesa, MetodoPago, Personalizacion, Producto } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import CajaProductos from '../../components/CajaProductos';
+import Deslizar from '../../components/Deslizar';
 import Frases from '../../components/Frases';
 import Icono from '../../components/Icono';
 import TomarPedido from '../../components/TomarPedido';
@@ -175,7 +176,7 @@ function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; 
 
   // El cobro cierra la mesa: se toca dos veces para no cobrar por error.
   const [confirmar, setConfirmar] = useState(false);
-  useEffect(() => { if (!confirmar) return; const t = setTimeout(() => setConfirmar(false), 5000); return () => clearTimeout(t); }, [confirmar]);
+  useEffect(() => { if (!confirmar) return; const t = setTimeout(() => setConfirmar(false), 12000); return () => clearTimeout(t); }, [confirmar]);
   const [error, setError] = useState<string | null>(null);
   const [obs, setObs] = useState('');
   const { ocupado, ejecutar } = useAccion();
@@ -216,10 +217,16 @@ function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; 
         {pendiente && <p className="caja-aviso"><Icono n="info" size={16} /> Hay productos sin enviar a cocina. Envíalos o quítalos antes de liberar la mesa.</p>}
         {error && <Aviso>{error}</Aviso>}
         <div className="caja-cobrar-pie">
-          <button className={`btn btn-primario btn-grande caja-cobrar ${confirmar ? 'confirmar' : ''}`} disabled={ocupado || pendiente || enCocina} onClick={cobrar}>
-            <Icono n={confirmar ? 'check' : 'mesa'} size={18} />
-            {confirmar ? 'Toca otra vez para liberar la mesa' : `Liberar mesa ${mesa}`}
-          </button>
+          {confirmar && !(ocupado || pendiente || enCocina) ? (
+            <div className="caja-confirmar">
+              <Deslizar texto={`Desliza para liberar la mesa ${mesa}`} icono="mesa" alConfirmar={cobrar} />
+              <button type="button" className="btn btn-texto btn-chico" onClick={() => setConfirmar(false)}>Cancelar</button>
+            </div>
+          ) : (
+            <button className="btn btn-primario btn-grande caja-cobrar" disabled={ocupado || pendiente || enCocina} onClick={cobrar}>
+              <Icono n="mesa" size={18} /> Liberar mesa {mesa}
+            </button>
+          )}
           <p className="muted chico caja-pie">No se cobra otra vez: solo queda libre.</p>
         </div>
       </section>
@@ -267,10 +274,17 @@ function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; 
       {pendiente && <p className="caja-aviso"><Icono n="info" size={16} /> Hay productos sin enviar a cocina. Envíalos o quítalos antes de cobrar.</p>}
       {error && <Aviso>{error}</Aviso>}
       <div className="caja-cobrar-pie">
-        <button className={`btn btn-primario btn-grande caja-cobrar ${confirmar ? 'confirmar' : ''}`} disabled={ocupado || pendiente || falta} onClick={cobrar}>
-          <Icono n={confirmar ? 'check' : 'cuenta'} size={18} />
-          {confirmar ? `Toca otra vez para cobrar ${dinero(total)}` : `Cobrar ${dinero(total)}${anticipado ? ' antes de servir' : ''} · ${PAGO[pago]}`}
-        </button>
+        {confirmar && !(ocupado || pendiente || falta) ? (
+          <div className="caja-confirmar">
+            <Deslizar texto={`Desliza para cobrar ${dinero(total)}${anticipado ? '' : ' y liberar la mesa'}`} icono="billete" alConfirmar={cobrar} />
+            <button type="button" className="btn btn-texto btn-chico" onClick={() => setConfirmar(false)}>Cancelar</button>
+          </div>
+        ) : (
+          <button className="btn btn-primario btn-grande caja-cobrar" disabled={ocupado || pendiente || falta} onClick={cobrar}>
+            <Icono n="cuenta" size={18} />
+            {`Cobrar ${dinero(total)}${anticipado ? ' antes de servir' : ''} · ${PAGO[pago]}`}
+          </button>
+        )}
         <p className="muted chico caja-pie">{anticipado ? 'Cocina sigue con el pedido y la mesa sigue abierta hasta que se sirva.' : 'Al cobrar, la mesa queda libre.'}</p>
       </div>
     </section>
