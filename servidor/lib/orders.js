@@ -548,12 +548,14 @@ router.get('/tables/:numero/account', salon, asyncH(async (req, res) => {
       group by p.id order by p.id`, [n, ACTIVOS]);
   const orders = rows.map(aPedido);
   const cfg = await negocio.leerTodo();
-  const sub = orders.reduce((s, o) => s + o.total, 0);
+  // Lo que se cobró antes de servir ya no se vuelve a cobrar: los totales son solo de lo que falta por pagar.
+  const sub = orders.filter((o) => !o.paid).reduce((s, o) => s + o.total, 0);
+  const paidTotal = orders.filter((o) => o.paid).reduce((s, o) => s + o.total, 0);
   const t = negocio.totales(sub, cfg.impuestos);
   const m = await pool.query('select zona, capacidad, propina_sugerida, (select nombre from usuarios u where u.id = mesas.mesero_id) as mesero from mesas where numero = $1', [n]);
   const info = m.rows[0] || {};
   res.json({
-    number: n, orders, total: t.total, subtotal: t.subtotal, inc: t.inc,
+    number: n, orders, total: t.total, subtotal: t.subtotal, inc: t.inc, paidTotal,
     suggestedTip: info.propina_sugerida === false ? 0 : t.suggestedTip, tipRate: t.tipRate,
     zone: info.zona || null, capacity: info.capacidad || null, waiter: info.mesero || null,
     openedAt: orders.length ? orders[0].createdAt : null,
@@ -742,15 +744,27 @@ router.put('/salon/orders/:id', salon, asyncH(async (req, res) => {
   }
 }));
 
+// Lee el método de pago y las observaciones que mandan al cobrar una mesa.
+function datosCobroMesa(req, res) {
+  const metodo = String(req.body?.paymentMethod || '').toUpperCase();
+  if (!METODOS_PAGO.includes(metodo)) { error(res, 400, 'Elige un método de pago válido.'); return null; }
+  // Observaciones del cobro (opcional): se suman a las del primer pedido cobrado y se ven en el historial.
+  const obs = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
+  if (obs.length > 200) { error(res, 400, 'Las observaciones son muy largas (máximo 200 caracteres).'); return null; }
+  return { metodo, obs };
+}
+
 // Facturar: el cliente pagó. Todos los pedidos de la mesa pasan a ENTREGADO y la mesa queda libre.
+// Lo que ya se cobró antes de servir no se vuelve a cobrar: conserva su pago y solo se cierra.
 router.post('/tables/:numero/bill', salon, asyncH(async (req, res) => {
   const n = numeroMesa(req.params.numero);
   if (!n) return error(res, 400, 'Mesa no válida.');
-  const metodo = String(req.body?.paymentMethod || '').toUpperCase();
-  if (!METODOS_PAGO.includes(metodo)) return error(res, 400, 'Elige un método de pago válido.');
+  const d = datosCobroMesa(req, res);
+  if (!d) return;
+  const { metodo, obs } = d;
   const cfg = await negocio.leerTodo();
   const cuenta = await pool.query(
-    `select coalesce(sum(total), 0) as sub from pedidos
+    `select coalesce(sum(total) filter (where not pagado), 0) as sub from pedidos
       where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[])`, [n, ACTIVOS]);
   const t = negocio.totales(cuenta.rows[0].sub, cfg.impuestos);
   // Propina voluntaria: la decide el cliente. Nunca más del 10 % del subtotal.
@@ -758,29 +772,71 @@ router.post('/tables/:numero/bill', salon, asyncH(async (req, res) => {
   if (!Number.isFinite(propina) || propina < 0) return error(res, 400, 'La propina no es válida.');
   if (propina > Math.round(t.subtotal * 10) / 100) return error(res, 400, 'La propina voluntaria no puede superar el 10 % de la cuenta.');
   propina = Math.round(propina * 100) / 100;
-  // Observaciones del cobro (opcional): se suman a las del primer pedido de la mesa y se ven en el historial.
-  const obs = typeof req.body?.note === 'string' ? req.body.note.trim() : '';
-  if (obs.length > 200) return error(res, 400, 'Las observaciones son muy largas (máximo 200 caracteres).');
+  const yo = await quienSoy(pool, req);
+  const cliente = await pool.connect();
+  try {
+    await cliente.query('begin');
+    const porPagar = await cliente.query(
+      `select id from pedidos where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[]) and not pagado
+        order by id for update`, [n, ACTIVOS]);
+    const r = await cliente.query(
+      `update pedidos set estado = 'ENTREGADO', actualizado_en = now(), servido_en = coalesce(servido_en, now()),
+              metodo_pago = case when pagado then metodo_pago else $3 end,
+              pagado_en = case when pagado then pagado_en else now() end,
+              cobrado_por_nombre = case when pagado then cobrado_por_nombre else $4 end,
+              cobrado_por_rol = case when pagado then cobrado_por_rol else $5 end,
+              pagado = true
+        where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[])
+        returning id, total`, [n, ACTIVOS, metodo, yo.nombre, yo.rol]);
+    if (!r.rowCount) { await cliente.query('rollback'); return error(res, 409, 'Esta mesa no tiene pedidos por facturar.'); }
+    // El impuesto y la propina de lo cobrado ahora se guardan en el primer pedido que se cobró ahora.
+    // Si todo ya estaba pagado, solo se cierra la mesa (las observaciones van en su primer pedido).
+    const primero = porPagar.rowCount ? porPagar.rows[0].id : r.rows[0].id;
+    await cliente.query(
+      `update pedidos set propina = coalesce($2::numeric, propina), inc = coalesce($3::numeric, inc),
+              observaciones = case when $4 = '' then observaciones else concat_ws(' · ', nullif(observaciones, ''), 'Al cobrar: ' || $4) end
+        where id = $1`, [primero, porPagar.rowCount ? propina : null, porPagar.rowCount ? t.inc : null, obs]);
+    await cliente.query(
+      "update llamados set estado = 'ATENDIDO', atendido_en = now() where numero_mesa = $1 and estado = 'PENDIENTE'", [n]);
+    await cliente.query('commit');
+    const cobrado = porPagar.rowCount ? propina : 0;
+    res.json({ billed: r.rowCount, subtotal: t.subtotal, inc: t.inc, tip: cobrado,
+      total: Math.round((t.total + cobrado) * 100) / 100, paymentMethod: metodo });
+  } catch (e) {
+    await cliente.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    cliente.release();
+  }
+}));
+
+// Cobrar antes de servir: la mesa paga lo que pidió, pero los pedidos siguen en cocina y la mesa sigue abierta.
+// Quedan pagados; cuando ya se sirvió, «Liberar mesa» (facturar) solo la cierra sin volver a cobrar.
+router.post('/tables/:numero/prepay', salon, asyncH(async (req, res) => {
+  const n = numeroMesa(req.params.numero);
+  if (!n) return error(res, 400, 'Mesa no válida.');
+  const d = datosCobroMesa(req, res);
+  if (!d) return;
+  const { metodo, obs } = d;
+  const cfg = await negocio.leerTodo();
   const yo = await quienSoy(pool, req);
   const cliente = await pool.connect();
   try {
     await cliente.query('begin');
     const r = await cliente.query(
-      `update pedidos set estado = 'ENTREGADO', metodo_pago = $3, actualizado_en = now(), servido_en = coalesce(servido_en, now()),
-              pagado = true, pagado_en = now(), cobrado_por_nombre = $4, cobrado_por_rol = $5
-        where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[])
+      `update pedidos set pagado = true, pagado_en = now(), metodo_pago = $3, actualizado_en = now(),
+              cobrado_por_nombre = $4, cobrado_por_rol = $5
+        where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[]) and not pagado
         returning id, total`, [n, ACTIVOS, metodo, yo.nombre, yo.rol]);
-    if (!r.rowCount) { await cliente.query('rollback'); return error(res, 409, 'Esta mesa no tiene pedidos por facturar.'); }
-    // El impuesto y la propina de toda la cuenta se guardan en el primer pedido de la mesa.
+    if (!r.rowCount) { await cliente.query('rollback'); return error(res, 409, 'Esta mesa no tiene nada por cobrar.'); }
+    const ids = r.rows.map((x) => x.id).sort((a, b) => a - b);
+    const t = negocio.totales(r.rows.reduce((s, x) => s + Number(x.total), 0), cfg.impuestos);
     await cliente.query(
-      `update pedidos set propina = $2, inc = $3,
-              observaciones = case when $4 = '' then observaciones else concat_ws(' · ', nullif(observaciones, ''), 'Al cobrar: ' || $4) end
-        where id = $1`, [r.rows[0].id, propina, t.inc, obs]);
-    await cliente.query(
-      "update llamados set estado = 'ATENDIDO', atendido_en = now() where numero_mesa = $1 and estado = 'PENDIENTE'", [n]);
+      `update pedidos set inc = $2,
+              observaciones = case when $3 = '' then observaciones else concat_ws(' · ', nullif(observaciones, ''), 'Al cobrar: ' || $3) end
+        where id = $1`, [ids[0], t.inc, obs]);
     await cliente.query('commit');
-    res.json({ billed: r.rowCount, subtotal: t.subtotal, inc: t.inc, tip: propina,
-      total: Math.round((t.total + propina) * 100) / 100, paymentMethod: metodo });
+    res.json({ billed: r.rowCount, subtotal: t.subtotal, inc: t.inc, tip: 0, total: t.total, paymentMethod: metodo });
   } catch (e) {
     await cliente.query('rollback').catch(() => {});
     throw e;

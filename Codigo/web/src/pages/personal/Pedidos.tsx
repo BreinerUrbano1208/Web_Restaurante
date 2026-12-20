@@ -104,7 +104,7 @@ export default function Pedidos() {
       if (puedeCaja) return b(`Cobrar y entregar · ${dinero(p.total)}`, 'billete', () => abrir(p));
       return <button className="btn btn-suave" style={{ minHeight: 44 }} disabled><Icono n="billete" size={18} /> Falta que caja cobre</button>;
     }
-    if (p.type === 'mesa') return b(`Cobrar mesa ${p.tableNumber}`, 'billete', () => abrir(p));
+    if (p.type === 'mesa') return p.paid ? b(`Liberar mesa ${p.tableNumber}`, 'mesa', () => abrir(p)) : b(`Cobrar mesa ${p.tableNumber}`, 'billete', () => abrir(p));
     return null;
   };
 
@@ -112,7 +112,10 @@ export default function Pedidos() {
   const opciones = (p: Pedido, cerrar: () => void) => (
     <>
       {p.type === 'mesa' && <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {p.tableNumber}</Link>}
-      {p.phone && <a href={`tel:${p.phone}`} onClick={cerrar}><Icono n="celular" size={17} /> Llamar al cliente</a>}
+      {puedeCaja && p.type === 'mesa' && !p.paid && ['RECIBIDO', 'EN_PREPARACION'].includes(p.status) && (
+        <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="billete" size={17} /> Cobrar antes de servir</Link>
+      )}
+      {p.phone &&<a href={`tel:${p.phone}`} onClick={cerrar}><Icono n="celular" size={17} /> Llamar al cliente</a>}
       {puedeCaja && p.type !== 'mesa' && !p.paid && (
         <button onClick={() => { cerrar(); abrir(p); }}><Icono n="billete" size={17} /> {['RECIBIDO', 'EN_PREPARACION'].includes(p.status) ? 'Cobrar antes de servir' : 'Ya pagó: confirmar pago'}</button>
       )}
@@ -148,11 +151,15 @@ export default function Pedidos() {
         avisar(`Mesa ${mesa} servida`);
       })}><Icono n="mesa" size={18} /> Ya se sirvió</button>
     );
-    return principal(ps[0]);
+    // Si algo de la mesa falta por pagar, se cobra; si todo se pagó antes de servir, solo se libera.
+    return principal(ps.find((p) => !p.paid) ?? ps[0]);
   };
   const opcionesGrupo = (ps: Pedido[], cerrar: () => void) => ps.length === 1 ? opciones(ps[0], cerrar) : (
     <>
       <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {ps[0].tableNumber}</Link>
+      {puedeCaja && ps.some((p) => !p.paid && ['RECIBIDO', 'EN_PREPARACION'].includes(p.status)) && (
+        <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="billete" size={17} /> Cobrar antes de servir</Link>
+      )}
       {puedeCaja && ps.some((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)) && <hr />}
       {puedeCaja && ps.filter((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)).map((p) => (
         <button key={p.id} className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido {numPedido(p.id)}</button>
@@ -252,7 +259,11 @@ function Fila({ ps, agregados, abierta, alternar, children }: { ps: Pedido[]; ag
       <div className={`bf-tiempo ${tarde ? 'tarde' : ''}`}><Icono n="reloj" size={14} /> {hace(min)}</div>
       <div className="bf-estado">{estados.map((e) => <EstadoBadge key={e} estado={e} />)}</div>
       <div className="bf-pago">
-        {p.type === 'mesa' ? <span className="muted chico">Cuenta de mesa</span> : (
+        {p.type === 'mesa' ? (
+          ps.every((x) => x.paid) ? <><span className="sello-pago pagado">Pagado</span><small className="muted">Cobrado antes de servir</small></>
+            : ps.some((x) => x.paid) ? <><span className="sello-pago por-cobrar">Falta por cobrar</span><small className="muted">Una parte ya pagó</small></>
+              : <span className="muted chico">Cuenta de mesa</span>
+        ) : (
           <>
             <span className={`sello-pago ${p.paid ? 'pagado' : 'por-cobrar'}`}>{p.paid ? 'Pagado' : p.status === 'EN_CAMINO' ? 'Cobrar al domiciliario' : 'Por cobrar'}</span>
             <small className="muted">{PAGO[p.paymentMethod]}</small>

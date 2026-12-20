@@ -83,6 +83,10 @@ export const salon = {
   facturar: (n: number, paymentMethod: MetodoPago, tip: number, note = '') =>
     api<{ billed: number; subtotal: number; inc: number; tip: number; total: number; paymentMethod: MetodoPago }>(
       'POST', `/tables/${n}/bill`, { paymentMethod, tip, note }),
+  /** Cobrar antes de servir: la mesa paga, pero sigue abierta y cocina sigue con el pedido. */
+  prepagarMesa: (n: number, paymentMethod: MetodoPago, note = '') =>
+    api<{ billed: number; subtotal: number; inc: number; tip: number; total: number; paymentMethod: MetodoPago }>(
+      'POST', `/tables/${n}/prepay`, { paymentMethod, note }),
   reservas: (date?: string) => api<Reserva[]>('GET', `/reservations${date ? `?date=${date}` : ''}`),
   crearReserva: (d: Partial<Reserva>) => api<Reserva>('POST', '/reservations', d),
   editarReserva: (id: number, d: Partial<Reserva>) => api<Reserva>('PUT', `/reservations/${id}`, d),

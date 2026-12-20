@@ -261,3 +261,8 @@
   overflow-wrap: anywhere;
 }
 .comanda .comanda-nota b { font-weight: 800; }
+
+/* Cobrar antes de servir en mesa: marca de pagado en cada pedido y aviso de mesa pagada */
+.caja-orden-estados { display: inline-flex; align-items: center; gap: 6px; }
+.caja-pagado { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; background: var(--ok-suave); color: var(--ok); }
+.caja-pagada { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--ok-suave); color: var(--ok); font-weight: 700; font-size: .92rem; }

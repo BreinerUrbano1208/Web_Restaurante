@@ -142,6 +142,8 @@ export interface Mesa {
 
 export interface CuentaMesa {
   number: number; orders: Pedido[]; total: number; subtotal: number; inc: number;
+  /** Lo que ya se cobró antes de servir (no entra en total ni subtotal). */
+  paidTotal?: number;
   suggestedTip: number; tipRate: number; zone: string | null; capacity: number | null;
   waiter: string | null; openedAt: number | null;
 }

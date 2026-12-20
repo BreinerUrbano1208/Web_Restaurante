@@ -128,7 +128,7 @@ export default function MesaCuenta() {
               <div key={o.id} className="caja-orden">
                 <div className="caja-orden-cab">
                   <span>{numPedido(o.id)}{esAgregado(o, vista.orders) ? ' · agregado' : ''}</span>
-                  <span className={`caja-estado e-${o.status.toLowerCase()}`}>{ESTADO[o.status]}</span>
+                  <span className="caja-orden-estados">{o.paid && <span className="caja-pagado"><Icono n="check" size={13} /> Pagado</span>}<span className={`caja-estado e-${o.status.toLowerCase()}`}>{ESTADO[o.status]}</span></span>
                 </div>
                 {o.items.map((it, i) => (
                   <div key={i} className="caja-linea">
@@ -142,7 +142,7 @@ export default function MesaCuenta() {
             ))}
           </section>
 
-          {vista.orders.length > 0 && <PanelCobro key={vista.orders.map((o) => o.id).join('-')} mesa={n} cuenta={vista} pendiente={lineas.length > 0} listo={cobrada} />}
+          {vista.orders.length > 0 && <PanelCobro key={vista.orders.map((o) => `${o.id}${o.paid ? 'p' : ''}`).join('-')} mesa={n} cuenta={vista} pendiente={lineas.length > 0} listo={cobrada} pagada={recargar} />}
         </aside>
       </div>
 
@@ -157,7 +157,7 @@ function billetes(total: number) {
   return [...new Set([r(10_000), r(20_000), r(50_000), r(100_000)])].filter((v) => v > total).slice(0, 3);
 }
 
-function PanelCobro({ mesa, cuenta, pendiente, listo }: { mesa: number; cuenta: CuentaMesa; pendiente: boolean; listo: () => void }) {
+function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; cuenta: CuentaMesa; pendiente: boolean; listo: () => void; pagada: () => void }) {
   const { negocio } = useNegocio();
   const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
   const [elegido, setElegido] = useState<MetodoPago | null>(null);
@@ -180,23 +180,59 @@ function PanelCobro({ mesa, cuenta, pendiente, listo }: { mesa: number; cuenta: 
   const [obs, setObs] = useState('');
   const { ocupado, ejecutar } = useAccion();
   const falta = pago === 'EFECTIVO' && vueltas != null && vueltas < 0;
+  // Cobrar antes de servir: si cocina todavía tiene algo de la mesa, se cobra sin cerrarla.
+  // Cuando ya se sirvió y todo está pagado, solo queda liberar la mesa.
+  const porCobrar = cuenta.orders.some((o) => !o.paid);
+  const enCocina = cuenta.orders.some((o) => o.status === 'RECIBIDO' || o.status === 'EN_PREPARACION');
+  const anticipado = porCobrar && enCocina;
+  const yaPagado = cuenta.paidTotal ?? 0;
 
   const cobrar = () => {
     if (!confirmar) { setConfirmar(true); return; }
     ejecutar(async () => {
+      if (anticipado) {
+        const r = await salon.prepagarMesa(mesa, pago, obs.trim());
+        avisar(`Mesa ${mesa}: pagó ${dinero(r.total)} en ${PAGO[r.paymentMethod]} antes de servir. Sigue abierta.`);
+        setConfirmar(false);
+        pagada();
+        return;
+      }
       const r = await salon.facturar(mesa, pago, 0, obs.trim());
-      avisar(`Mesa ${mesa} cobrada: ${dinero(r.total)} en ${PAGO[r.paymentMethod]}. Quedó libre.`);
+      avisar(porCobrar ? `Mesa ${mesa} cobrada: ${dinero(r.total)} en ${PAGO[r.paymentMethod]}. Quedó libre.` : `Mesa ${mesa} liberada. Ya estaba pagada.`);
       setConfirmar(false);
       listo();
     }, (m) => { setError(m); setConfirmar(false); });
   };
+
+  // Todo pagado: no se vuelve a cobrar, solo se libera la mesa cuando ya se sirvió.
+  if (!porCobrar) {
+    return (
+      <section className="caja-cobro" aria-label="Cobrar">
+        <div className="caja-totales">
+          <div className="linea caja-total"><span>Ya pagado</span><strong>{dinero(yaPagado)}</strong></div>
+        </div>
+        <p className="caja-pagada"><Icono n="check" size={16} /> La mesa ya pagó todo lo que pidió.</p>
+        {enCocina && <p className="caja-aviso"><Icono n="info" size={16} /> Cocina todavía está con el pedido. Libera la mesa cuando ya se haya servido.</p>}
+        {pendiente && <p className="caja-aviso"><Icono n="info" size={16} /> Hay productos sin enviar a cocina. Envíalos o quítalos antes de liberar la mesa.</p>}
+        {error && <Aviso>{error}</Aviso>}
+        <div className="caja-cobrar-pie">
+          <button className={`btn btn-primario btn-grande caja-cobrar ${confirmar ? 'confirmar' : ''}`} disabled={ocupado || pendiente || enCocina} onClick={cobrar}>
+            <Icono n={confirmar ? 'check' : 'mesa'} size={18} />
+            {confirmar ? 'Toca otra vez para liberar la mesa' : `Liberar mesa ${mesa}`}
+          </button>
+          <p className="muted chico caja-pie">No se cobra otra vez: solo queda libre.</p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="caja-cobro" aria-label="Cobrar">
       <div className="caja-totales">
         <div className="linea"><span>Subtotal</span><span>{dinero(subtotal)}</span></div>
         {cuenta.inc > 0 && <div className="linea"><span>Impuesto al consumo</span><span>{dinero(cuenta.inc)}</span></div>}
-        <div className="linea caja-total"><span>Total</span><strong>{dinero(total)}</strong></div>
+        {yaPagado > 0 && <div className="linea"><span>Ya pagado antes</span><span>{dinero(yaPagado)}</span></div>}
+        <div className="linea caja-total"><span>{yaPagado > 0 ? 'Falta por cobrar' : 'Total'}</span><strong>{dinero(total)}</strong></div>
       </div>
 
       <div className="caja-bloque">
@@ -233,9 +269,9 @@ function PanelCobro({ mesa, cuenta, pendiente, listo }: { mesa: number; cuenta: 
       <div className="caja-cobrar-pie">
         <button className={`btn btn-primario btn-grande caja-cobrar ${confirmar ? 'confirmar' : ''}`} disabled={ocupado || pendiente || falta} onClick={cobrar}>
           <Icono n={confirmar ? 'check' : 'cuenta'} size={18} />
-          {confirmar ? `Toca otra vez para cobrar ${dinero(total)}` : `Cobrar ${dinero(total)} · ${PAGO[pago]}`}
+          {confirmar ? `Toca otra vez para cobrar ${dinero(total)}` : `Cobrar ${dinero(total)}${anticipado ? ' antes de servir' : ''} · ${PAGO[pago]}`}
         </button>
-        <p className="muted chico caja-pie">Al cobrar, la mesa queda libre.</p>
+        <p className="muted chico caja-pie">{anticipado ? 'Cocina sigue con el pedido y la mesa sigue abierta hasta que se sirva.' : 'Al cobrar, la mesa queda libre.'}</p>
       </div>
     </section>
   );
