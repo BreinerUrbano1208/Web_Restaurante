@@ -4,6 +4,7 @@ import { cuentas } from '../../api/endpoints';
 import type { Producto } from '../../api/types';
 import Comida, { elegirComida } from '../../components/Comida';
 import Icono, { type NombreIcono } from '../../components/Icono';
+import Pato from '../../components/Pato';
 import IconoMaterial from '../../components/IconoMaterial';
 import { enlaceGoogleMaps } from '../../components/SeleccionarEnMapa';
 import { BuscadorSugerencias, Vitrina } from '../../components/Tienda';
@@ -94,7 +95,7 @@ export default function Inicio() {
 
   return (
     <div className="inicio-tienda">
-      {negocio && !negocio.online && <Aviso tipo="info"><Icono n="reloj" size={18} /> Estamos cerrados ahora. Puedes mirar el menú.{negocio.hours ? ` Horario: ${negocio.hours.replace(/\.$/, '')}.` : ''}</Aviso>}
+      {negocio && !negocio.online && <Aviso tipo="info"><Pato tam={46} className="pato-aviso" /> Estamos cerrados ahora. Puedes mirar el menú.{negocio.hours ? ` Horario: ${negocio.hours.replace(/\.$/, '')}.` : ''}</Aviso>}
       {error && <Aviso>{error} <button className="btn btn-texto btn-chico" onClick={recargar}>Reintentar</button></Aviso>}
 
       <BuscadorSugerencias grande className="solo-movil" placeholder="¿Qué se te antoja hoy?" />

@@ -2,6 +2,7 @@ import { pedidos } from '../../api/endpoints';
 import type { Estado, Pedido } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
+import Pato from '../../components/Pato';
 import Comanda from '../../components/Comanda';
 import { Aviso } from '../../components/ui';
 import { numPedido } from '../../lib/format';
@@ -61,7 +62,7 @@ export default function Cocina() {
                 <span className="n">{lista.length}</span>
               </div>
               {cargando && !datos && <div className="esqueleto" style={{ height: 180 }} />}
-              {datos && lista.length === 0 && <div className="columna-vacia"><Icono n={c.icono} size={28} />{c.vacio}</div>}
+              {datos && lista.length === 0 && <div className="columna-vacia">{c.estado === 'RECIBIDO' ? <Pato tam={84} /> : <Icono n={c.icono} size={28} />}{c.vacio}</div>}
               {agruparPorMesa(lista).map((g) => (
                 <Comanda key={g.map((p) => p.id).join('-')} ps={g} agregados={new Set(g.filter((p) => esAgregado(p, enCocina)).map((p) => p.id))}>
                   {c.siguiente && (

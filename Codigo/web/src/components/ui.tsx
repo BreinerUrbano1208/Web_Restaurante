@@ -5,6 +5,7 @@ import { categoria } from '../lib/categoria';
 import { ESTADO } from '../lib/format';
 import Icono, { type NombreIcono } from './Icono';
 import Comida, { elegirComida } from './Comida';
+import Pato from './Pato';
 import { bloquearScroll } from '../lib/bloqueoScroll';
 import { useCerrarConAtras } from '../lib/atras';
 
@@ -65,8 +66,8 @@ export function Aviso({ tipo = 'error', children }: { tipo?: 'error' | 'info' | 
   return <div className={`aviso aviso-${tipo}`} role={tipo === 'error' ? 'alert' : 'status'}>{children}</div>;
 }
 
-export function Vacio({ children, icono = 'cubiertos' }: { children: ReactNode; icono?: NombreIcono }) {
-  return <div className="vacio"><Icono n={icono} size={30} />{children}</div>;
+export function Vacio({ children, icono = 'cubiertos', pato }: { children: ReactNode; icono?: NombreIcono; pato?: boolean }) {
+  return <div className="vacio">{pato ? <Pato tam={92} /> : <Icono n={icono} size={30} />}{children}</div>;
 }
 
 export function EstadoBadge({ estado }: { estado: Estado }) {

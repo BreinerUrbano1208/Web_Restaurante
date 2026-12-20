@@ -191,7 +191,7 @@ export default function Pedidos() {
       )}
       {error && <Aviso>{error}</Aviso>}
       {cargando && !datos && <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="esqueleto" style={{ height: 240 }} />)}</div>}
-      {datos && lista.length === 0 && <Vacio icono="bolsa"><strong>No hay pedidos activos</strong>Cuando entre uno, suena un aviso.</Vacio>}
+      {datos && lista.length === 0 && <Vacio icono="bolsa" pato><strong>No hay pedidos activos</strong>Cuando entre uno, suena un aviso.</Vacio>}
 
       {SECCIONES.map((s) => {
         const ps = lista.filter(s.de);

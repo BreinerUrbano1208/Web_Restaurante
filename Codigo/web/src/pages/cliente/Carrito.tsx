@@ -148,7 +148,7 @@ export default function Carrito() {
   if (!carrito.lineas.length) {
     return (
       <div style={{ maxWidth: 520, margin: '40px auto' }}>
-        <Vacio icono="carrito">
+        <Vacio icono="carrito" pato>
           <h2 style={{ color: 'var(--tinta)' }}>Tu carrito está vacío</h2>
           <p>Mira el menú y agrega lo que se te antoje.</p>
           <Link to="/productos" className="btn btn-primario">Ver el menú</Link>

@@ -266,3 +266,30 @@
 .caja-orden-estados { display: inline-flex; align-items: center; gap: 6px; }
 .caja-pagado { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 99px; background: var(--ok-suave); color: var(--ok); }
 .caja-pagada { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--ok-suave); color: var(--ok); font-weight: 700; font-size: .92rem; }
+
+/* ---------- Mascota: el pato de Chimba e' Parche ---------- */
+/* Aro de la marca (turquesa → amarillo neón) como el del logo. */
+.pato { display: inline-block; flex: none; padding: 3px; background: linear-gradient(135deg, var(--turquesa), var(--neon)); box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--neon) 60%, transparent); }
+.pato-cara { --pato: 96px; width: var(--pato); height: var(--pato); border-radius: 50%; }
+/* Recorte de la cabeza: la ilustración mide 1312 × 1199 y la cabeza ocupa un círculo de 560 px desde (280, 11). */
+.pato-cara .pato-foto {
+  display: block; width: 100%; height: 100%; border-radius: 50%;
+  background: #1a1410 url('/marca/pato.webp') no-repeat;
+  background-size: calc((var(--pato) - 6px) * 2.343) auto;
+  background-position: calc((var(--pato) - 6px) * -0.5) calc((var(--pato) - 6px) * -0.02);
+}
+.pato-escena { border-radius: calc(var(--radio, 18px) + 6px); }
+.pato-escena img { display: block; width: 100%; height: auto; border-radius: var(--radio, 18px); }
+
+/* En los estados vacíos el pato va en lugar del ícono. */
+.vacio .pato { margin-bottom: 4px; }
+.vacio .pato-cara { animation: pato-salta 3.2s var(--salida, ease-out) infinite; }
+@keyframes pato-salta { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-6px) rotate(-3deg); } 90% { transform: translateY(0) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .vacio .pato-cara { animation: none; } }
+
+/* Pantalla de entrar: la ilustración completa con el dicho encima. */
+.acceso-escena .pato-escena { width: min(330px, 92%); margin-top: 52px; transform: rotate(-2deg); }
+.acceso-escena .burbuja-dicho { z-index: 2; }
+.aviso .pato-aviso { margin-right: 4px; }
+.columna-vacia .pato { margin: 0 auto 6px; }
+@media (max-width: 600px) { .acceso-escena .pato-escena { margin-top: 76px; width: min(300px, 86%); } }

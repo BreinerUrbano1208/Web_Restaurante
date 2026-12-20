@@ -140,7 +140,7 @@ export default function MisPedidos() {
       {error && <Aviso>{error}</Aviso>}
       {cargando && !datos && <div className="pila">{[0, 1].map((i) => <div key={i} className="esqueleto" style={{ height: 220 }} />)}</div>}
       {datos && !datos.length && (
-        <Vacio icono="bolsa">
+        <Vacio icono="bolsa" pato>
           <h2 style={{ color: 'var(--tinta)' }}>Todavía no has pedido nada</h2>
           <Link to="/productos" className="btn btn-primario">Ver el menú</Link>
         </Vacio>

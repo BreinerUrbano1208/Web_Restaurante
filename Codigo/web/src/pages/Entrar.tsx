@@ -4,7 +4,7 @@ import { ApiError, mensajeDe } from '../api/client';
 import { cuentas } from '../api/endpoints';
 import type { Sesion } from '../api/types';
 import Icono from '../components/Icono';
-import Mascota from '../components/Mascota';
+import Pato from '../components/Pato';
 import { Aviso, Campo, Clave, ClavesNuevas, clavesListas } from '../components/ui';
 
 import { useNegocio } from '../state/negocio';
@@ -88,7 +88,7 @@ export default function Entrar() {
         </div>
         <div className="acceso-escena" aria-hidden>
           <span className="burbuja-dicho">¡Quiubo, parcero!<br />¿Le provoca una salchipapa?</span>
-          <Mascota />
+          <Pato tipo="escena" />
         </div>
         <div className="acceso-chips">
           <span><Icono n="moto" size={16} /> Domicilio</span>

@@ -123,7 +123,7 @@ export default function Panel() {
           </div>
           {alertas.error && <Aviso>{alertas.error}</Aviso>}
           {alertas.cargando && !alertas.datos ? <div className="esqueleto" style={{ height: 70 }} /> : !avisos.length ? (
-            <Vacio icono="check"><strong>Todo en orden</strong>No hay nada que requiera tu atención.</Vacio>
+            <Vacio icono="check" pato><strong>Todo en orden</strong>No hay nada que requiera tu atención.</Vacio>
           ) : (
             <div className="pila">
               {avisosVista.map((a) => (
