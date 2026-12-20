@@ -292,9 +292,9 @@ const recientes = () => { timbres = timbres.filter((t) => Date.now() - t.at < TI
 
 router.post('/kitchen-calls', cocinaAdmin, asyncH(async (req, res) => {
   const motivo = texto(req.body?.reason, 80);
-  // Si alguien ya tocó hace menos de 8 segundos, no se repite (evita el doble toque).
+  // Dos toques en menos de 0,1 s cuentan como uno; después se puede volver a llamar.
   const ultimo = recientes().at(-1);
-  if (ultimo && Date.now() - ultimo.at < 8000) return res.json({ ...ultimo, already: true });
+  if (ultimo && Date.now() - ultimo.at < 100) return res.json({ ...ultimo, already: true });
   const u = await pool.query('select nombre from usuarios where id = $1', [req.uid]);
   const t = { id: ++ultimoTimbre, at: Date.now(), by: u.rows[0]?.nombre || 'Cocina', reason: motivo || null };
   timbres.push(t);

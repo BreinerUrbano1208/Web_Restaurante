@@ -110,7 +110,8 @@ export default function Sonidos({ rol }: { rol: Rol }) {
         f.connect(ctx.destination);
         const inicio = Math.max(ctx.currentTime, libre);
         f.start(inicio);
-        libre = inicio + buffer.duration + 0.25;
+        // Como una campana real tocada varias veces: el siguiente golpe entra mientras la anterior aún suena.
+        libre = inicio + 0.6;
         return;
       } catch { /* sin archivo: ding-dong */ }
       const t0 = Math.max(ctx.currentTime, libre);
@@ -168,7 +169,8 @@ export default function Sonidos({ rol }: { rol: Rol }) {
         const vigente = [...lista].reverse().find((x) => Date.now() - x.at < TIMBRE_VISIBLE_MS && !yaVisto(x));
         setTimbre((v) => (vigente ? (v && claveTimbre(v) === claveTimbre(vigente) ? v : vigente) : null));
         if (nuevos.length && !primeraVez) {
-          campana();
+          // Una campana por cada toque de cocina (máximo 3 seguidas).
+          for (let k = 0; k < Math.min(3, nuevos.length); k++) await campana();
           if ('vibrate' in navigator) navigator.vibrate([400, 150, 400, 150, 400]);
         }
         primeraVez = false;

@@ -36,14 +36,16 @@ export default function Cocina() {
     avisar(a === 'LISTO' ? `${quien} listo para entregar` : `${quien} a la plancha`);
   });
 
-  // Timbre: llama al mesero. Queda en "Avisado" unos segundos para que no se toque dos veces.
+  // Timbre: llama al mesero. Se puede volver a tocar a los 0,1 s; "Mesero avisado" se ve un momento.
   const [avisado, setAvisado] = useState(false);
-  useEffect(() => { if (!avisado) return; const t = setTimeout(() => setAvisado(false), 8000); return () => clearTimeout(t); }, [avisado]);
-  const timbre = () => ejecutar(async () => {
-    await salon.tocarTimbre();
+  useEffect(() => { if (!avisado) return; const t = setTimeout(() => setAvisado(false), 100); return () => clearTimeout(t); }, [avisado]);
+  // No espera la respuesta del servidor: así el botón queda libre enseguida.
+  const timbre = () => {
     setAvisado(true);
-    avisar('Avisamos a meseros, caja y administrador');
-  });
+    salon.tocarTimbre()
+      .then(() => avisar('Avisamos a meseros, caja y administrador'))
+      .catch(() => avisar('No se pudo llamar al mesero. Revisa la conexión e intenta de nuevo.', 'error'));
+  };
 
   const cuantos = (e: Estado) => enCocina.filter((p) => p.status === e).length;
 
@@ -54,7 +56,7 @@ export default function Cocina() {
           <h1>Cocina</h1>
           <p className="sub">Se actualiza sola y suena cuando entra un pedido. Por preparar: primero los más antiguos. Listos: primero los que acaban de salir.</p>
         </div>
-        <button className={`btn btn-primario timbre-btn ${avisado ? 'avisado' : ''}`} onClick={timbre} disabled={ocupado || avisado}>
+        <button className={`btn btn-primario timbre-btn ${avisado ? 'avisado' : ''}`} onClick={timbre} disabled={avisado}>
           <Icono n={avisado ? 'check' : 'campana'} size={20} />{avisado ? 'Mesero avisado' : 'Llamar mesero'}
         </button>
         <div className="cocina-resumen">
