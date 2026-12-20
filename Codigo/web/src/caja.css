@@ -319,3 +319,21 @@
 .comanda-accion .desliza { min-height: 54px; }
 .desliza-texto { display: flex; justify-content: center; gap: 6px; padding: 0 16px 0 64px; }
 .desliza-texto::after { content: '→'; }
+
+/* ---------- Timbre de cocina ---------- */
+.timbre-btn { gap: 8px; min-height: 48px; padding: 0 20px; font-weight: 800; }
+.timbre-btn svg { animation: campaneo 2.4s ease-in-out infinite; transform-origin: 50% 10%; }
+.timbre-btn.avisado { background: var(--ok-suave); color: var(--ok); opacity: 1; }
+.timbre-btn.avisado svg { animation: none; }
+.timbre-aviso { position: fixed; z-index: 60; top: 78px; left: 50%; translate: -50% 0; width: min(460px, calc(100% - 24px));
+  display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; border-radius: 20px;
+  background: var(--superficie); border: 2px solid var(--marca); box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
+  animation: timbre-entra .35s var(--salida) both; }
+.ta-ico { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--marca); color: var(--sobre-marca); animation: campaneo 1.2s ease-in-out infinite; }
+.ta-texto { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.ta-texto strong { font-size: 1.02rem; }
+.ta-texto span { color: var(--tinta-2); font-size: .9rem; }
+.timbre-aviso .btn { flex: none; min-width: 72px; }
+@keyframes timbre-entra { from { opacity: 0; translate: -50% -14px; } }
+@media (max-width: 760px) { .timbre-aviso { top: 64px; } }
+@media (prefers-reduced-motion: reduce) { .timbre-btn svg, .ta-ico, .timbre-aviso { animation: none; } }

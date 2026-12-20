@@ -1,4 +1,5 @@
-import { pedidos } from '../../api/endpoints';
+import { useEffect, useState } from 'react';
+import { pedidos, salon } from '../../api/endpoints';
 import type { Estado, Pedido } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
@@ -35,6 +36,15 @@ export default function Cocina() {
     avisar(a === 'LISTO' ? `${quien} listo para entregar` : `${quien} a la plancha`);
   });
 
+  // Timbre: llama al mesero. Queda en "Avisado" unos segundos para que no se toque dos veces.
+  const [avisado, setAvisado] = useState(false);
+  useEffect(() => { if (!avisado) return; const t = setTimeout(() => setAvisado(false), 8000); return () => clearTimeout(t); }, [avisado]);
+  const timbre = () => ejecutar(async () => {
+    await salon.tocarTimbre();
+    setAvisado(true);
+    avisar('Avisamos a meseros, caja y administrador');
+  });
+
   const cuantos = (e: Estado) => enCocina.filter((p) => p.status === e).length;
 
   return (
@@ -44,6 +54,9 @@ export default function Cocina() {
           <h1>Cocina</h1>
           <p className="sub">Se actualiza sola y suena cuando entra un pedido. Por preparar: primero los más antiguos. Listos: primero los que acaban de salir.</p>
         </div>
+        <button className={`btn btn-primario timbre-btn ${avisado ? 'avisado' : ''}`} onClick={timbre} disabled={ocupado || avisado}>
+          <Icono n={avisado ? 'check' : 'campana'} size={20} />{avisado ? 'Mesero avisado' : 'Llamar mesero'}
+        </button>
         <div className="cocina-resumen">
           <span className="estado-RECIBIDO">{cuantos('RECIBIDO')} nuevos</span>
           <span className="estado-EN_PREPARACION">{cuantos('EN_PREPARACION')} preparando</span>

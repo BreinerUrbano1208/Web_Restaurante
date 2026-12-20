@@ -2,7 +2,7 @@
 const express = require('express');
 const pool = require('./db');
 const { METODOS_PAGO, celularColombiano, error, asyncH, limitador } = require('./helpers');
-const { soloAdmin, salon, soloCliente, ROLES } = require('./auth');
+const { soloAdmin, salon, soloCliente, personal, cocinaAdmin, ROLES } = require('./auth');
 const negocio = require('./negocio');
 const push = require('./push');
 
@@ -118,7 +118,7 @@ router.put('/admin/business', soloAdmin, asyncH(async (req, res) => {
     const valor = Number(d.fee);
     const minimo = Number(d.minimum);
     const minutos = Number(d.minutes);
-    if (!Number.isFinite(valor) || valor < 0 || valor > 100000) return error(res, 400, 'El valor del domicilio debe estar entre /usr/bin/bash y 00.000.');
+    if (!Number.isFinite(valor) || valor < 0 || valor > 100000) return error(res, 400, 'El valor del domicilio debe estar entre $0 y $100.000.');
     if (!Number.isFinite(minimo) || minimo < 0 || minimo > 1000000) return error(res, 400, 'El pedido mínimo no es válido.');
     if (!Number.isInteger(minutos) || minutos < 5 || minutos > 180) return error(res, 400, 'El tiempo de entrega debe estar entre 5 y 180 minutos.');
     await guardar('domicilios', { valor: Math.round(valor), minimo: Math.round(minimo), minutos });
@@ -280,6 +280,32 @@ router.put('/reservations/:id', salon, asyncH(async (req, res) => {
     `update reservas set ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} where id = $1 returning *`, [id, ...cols.map((c) => out[c])]);
   if (!rows.length) return error(res, 404, 'Reserva no encontrada.');
   res.json(aReserva(rows[0]));
+}));
+
+// ---------- Cocina: timbre para llamar al mesero ----------
+// Cocina (o el administrador) toca el timbre y les suena a meseros, cajeros y administrador.
+// Vive solo en memoria unos minutos: es un aviso del momento, no un registro.
+const TIMBRE_DURA_MS = 10 * 60 * 1000;
+let timbres = [];
+let ultimoTimbre = 0;
+const recientes = () => { timbres = timbres.filter((t) => Date.now() - t.at < TIMBRE_DURA_MS); return timbres; };
+
+router.post('/kitchen-calls', cocinaAdmin, asyncH(async (req, res) => {
+  const motivo = texto(req.body?.reason, 80);
+  // Si alguien ya tocó hace menos de 8 segundos, no se repite (evita el doble toque).
+  const ultimo = recientes().at(-1);
+  if (ultimo && Date.now() - ultimo.at < 8000) return res.json({ ...ultimo, already: true });
+  const u = await pool.query('select nombre from usuarios where id = $1', [req.uid]);
+  const t = { id: ++ultimoTimbre, at: Date.now(), by: u.rows[0]?.nombre || 'Cocina', reason: motivo || null };
+  timbres.push(t);
+  res.status(201).json({ ...t, already: false });
+  push.avisarRoles([ROLES.MESERO, ROLES.CAJERO, ROLES.ADMIN],
+    { titulo: 'Cocina te llama', texto: motivo || 'Pasa por la cocina, por favor.', datos: { tipo: 'cocina' } });
+}));
+
+// Los timbres de los últimos minutos (la web del personal los revisa cada pocos segundos).
+router.get('/kitchen-calls', personal, asyncH(async (req, res) => {
+  res.json(recientes());
 }));
 
 // ---------- Administrador: avisos (se calculan al consultar) ----------

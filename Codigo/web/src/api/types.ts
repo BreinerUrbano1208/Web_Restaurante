@@ -90,6 +90,8 @@ export interface Pedido {
 }
 
 /** Resumen de un pedido para los sonidos: activos y cancelados hace poco. */
+/** Timbre de cocina: llama al mesero. at = milisegundos (Date.now del servidor). */
+export interface Timbre { id: number; at: number; by: string; reason: string | null }
 export interface Novedad { id: number; type: TipoPedido; status: Estado; takenByRole: string | null }
 
 export interface Negocio {

@@ -65,6 +65,8 @@ const personal = requireRole(ROLES.ADMIN, ROLES.CAJERO, ROLES.COCINA, ROLES.MESE
 // Salón: mesero, cajero y administrador atienden mesas, llamados y reservas.
 const salon = requireRole(ROLES.ADMIN, ROLES.CAJERO, ROLES.MESERO);
 const soloCliente = requireRole(ROLES.CLIENTE);
+// Cocina y administrador: el timbre para llamar al mesero.
+const cocinaAdmin = requireRole(ROLES.ADMIN, ROLES.COCINA);
 const cualquiera = requireRole(ROLES.ADMIN, ROLES.CAJERO, ROLES.COCINA, ROLES.MESERO, ROLES.CLIENTE);
 
-module.exports = { login, soloAdmin, cajeroAdmin, salon, personal, soloCliente, cualquiera, ROLES, claveDe };
+module.exports = { login, soloAdmin, cajeroAdmin, salon, personal, soloCliente, cocinaAdmin, cualquiera, ROLES, claveDe };

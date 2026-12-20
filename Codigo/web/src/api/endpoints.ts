@@ -1,7 +1,7 @@
 // Una función por cada ruta del servidor (equivalente a ProductsApi.kt de la app Android).
 import { api } from './client';
 import type {
-  Alerta, CuentaMesa, Estado, Jornada, Mesa, MesaPublica, MetodoPago, Negocio, Novedad, NegocioAdmin, PanelSalon,
+  Alerta, CuentaMesa, Estado, Jornada, Mesa, MesaPublica, MetodoPago, Negocio, Novedad, NegocioAdmin, PanelSalon, Timbre,
   Pedido, Producto, Repartidor, Reserva, Rol, Sesion, TipoPedido, Usuario,
 } from './types';
 
@@ -68,6 +68,9 @@ export const salon = {
   atenderLlamado: (id: number) => api('POST', `/calls/${id}/attend`),
   llamar: (tableNumber: number, type: 'mesero' | 'cuenta') =>
     api<{ id: number; already: boolean }>('POST', '/table-calls', { tableNumber, type }),
+  /** Cocina toca el timbre: les suena a meseros, cajeros y administrador. */
+  tocarTimbre: () => api<Timbre & { already: boolean }>('POST', '/kitchen-calls', {}),
+  timbres: () => api<Timbre[]>('GET', '/kitchen-calls'),
   misLlamados: (table: number) => api<{ id: number; type: string }[]>('GET', `/table-calls?table=${table}`),
   cuenta: (n: number) => api<CuentaMesa>('GET', `/tables/${n}/account`),
   pedirEnMesa: (n: number, items: ItemNuevo[], note: string) => api<Pedido>('POST', `/tables/${n}/orders`, { items, note }),
