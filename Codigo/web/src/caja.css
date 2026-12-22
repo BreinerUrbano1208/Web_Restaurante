@@ -337,3 +337,24 @@
 @keyframes timbre-entra { from { opacity: 0; translate: -50% -14px; } }
 @media (max-width: 760px) { .timbre-aviso { top: 64px; } }
 @media (prefers-reduced-motion: reduce) { .timbre-btn svg, .ta-ico, .timbre-aviso { animation: none; } }
+
+/* ---------- Teclado del celular abierto (lib/teclado.ts) ---------- */
+/* Las ventanas ocupan solo lo que queda a la vista: el cuerpo desliza y los botones quedan encima del teclado. */
+html.con-teclado :is(.hoja-fondo, .cajon-fondo, .modal-fondo) { inset: var(--vv-arriba) 0 auto; height: var(--alto-visible); padding-top: 0; padding-bottom: 0; }
+html.con-teclado .hoja-fondo :is(.hoja, .hoja-chica, .hoja-ancha) { max-height: calc(var(--alto-visible) - 8px); }
+html.con-teclado .modal { max-height: calc(var(--alto-visible) - 8px); }
+html.con-teclado .cajon { height: auto; max-height: 100%; }
+html.con-teclado .hoja-cabeza { padding-top: 12px; }
+html.con-teclado .hoja-ico { display: none; }
+html.con-teclado .hoja-pie { padding-top: 8px; padding-bottom: 8px; }
+html.con-teclado .tomar-filtros:not(:focus-within) { position: static; }
+/* En las páginas: nada flotando encima de lo que se escribe, y espacio para deslizar hasta el final. */
+html.con-teclado :is(.nav-abajo, .barra-carrito) { display: none; }
+html.con-teclado .caja-cobrar-pie { position: static; }
+html.con-teclado .app .contenido { padding-bottom: calc(var(--teclado, 0px) + 32px); }
+html.con-teclado .sugerencias { max-height: max(160px, calc(var(--alto-visible) - 170px)); }
+html.con-teclado .toasts { top: calc(var(--vv-arriba) + 12px); }
+/* Con letra de menos de 16 px el iPhone hace zoom solo al tocar el campo y la pantalla queda corrida. */
+@media (pointer: coarse) {
+  .caja-obs textarea, input.lleva-nota, .ordenar select, .eo-max input { font-size: 16px; }
+}
