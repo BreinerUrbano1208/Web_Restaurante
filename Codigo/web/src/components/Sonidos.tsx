@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { pedidos, salon } from '../api/endpoints';
 import type { Novedad, Rol, Timbre } from '../api/types';
+import { NOTA_CAMBIADA } from '../lib/notasCocina';
 import Icono from './Icono';
 
 // Audios del restaurante (public/sonidos). Suenan con la web abierta, en cualquier pantalla del personal.
@@ -177,12 +178,17 @@ export default function Sonidos({ rol }: { rol: Rol }) {
       } catch { /* sin conexión: se revisa en la próxima vuelta */ }
     };
 
+    // En cocina la misma campana avisa que cambió la observación de un pedido.
+    const notaCambiada = () => { campana(); if ('vibrate' in navigator) navigator.vibrate([400, 150, 400]); };
+    window.addEventListener(NOTA_CAMBIADA, notaCambiada);
+
     revisar();
     revisarTimbre();
     const t = setInterval(() => { revisar(); revisarTimbre(); }, CADA_MS);
     return () => {
       vivo = false;
       clearInterval(t); clearTimeout(t0);
+      window.removeEventListener(NOTA_CAMBIADA, notaCambiada);
       ctx.removeEventListener('statechange', estado);
       document.removeEventListener('pointerdown', activar);
       document.removeEventListener('keydown', activar);

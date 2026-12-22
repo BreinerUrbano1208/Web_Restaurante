@@ -30,7 +30,8 @@ function Cronometro({ desde }: { desde: number }) {
 // Comanda de cocina, simple y todas iguales: dónde va y la hora, el número de pedido,
 // los productos con su descripción (cada uno con su chulo) y el botón.
 // Si una mesa pide algo más, se junta en la misma comanda: lo agregado va con las letras en otro color.
-export default function Comanda({ ps, agregados, children }: { ps: Pedido[]; agregados: Set<number>; children?: ReactNode }) {
+// Si le cambian una observación cuando ya está en cocina, avisa arriba hasta que toquen «Visto».
+export default function Comanda({ ps, agregados, children, notaNueva, notaVista }: { ps: Pedido[]; agregados: Set<number>; children?: ReactNode; notaNueva?: boolean; notaVista?: () => void }) {
   const p = ps[0];
   const [hechos, setHechos] = useState<Record<number, number[]>>(() => { const t = leer(); return Object.fromEntries(ps.map((x) => [x.id, t[x.id] ?? []])); });
   const marcar = (id: number, i: number) => {
@@ -46,7 +47,13 @@ export default function Comanda({ ps, agregados, children }: { ps: Pedido[]; agr
   const enPlancha = ps.map((x) => x.prepStartedAt).filter((t): t is number => !!t);
   const notas = ps.filter((x) => x.note);
   return (
-    <article className={`pedido comanda ${ps.every((x) => agregados.has(x.id)) && !p.servedAt ? 'comanda-agregada' : ''}`}>
+    <article className={`pedido comanda ${ps.every((x) => agregados.has(x.id)) && !p.servedAt ? 'comanda-agregada' : ''} ${notaNueva ? 'comanda-cambio' : ''}`}>
+      {notaNueva && (
+        <div className="comanda-aviso-nota" role="alert">
+          <Icono n="nota" size={18} /><strong>Cambió la observación</strong>
+          <button type="button" onClick={notaVista}>Visto</button>
+        </div>
+      )}
       <div className="comanda-cabeza">
         <strong className="comanda-donde">{dondeEs(p)}</strong>
         <span className="comanda-hora">{hora(p.createdAt)}</span>

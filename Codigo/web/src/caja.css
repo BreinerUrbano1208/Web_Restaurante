@@ -358,3 +358,14 @@ html.con-teclado .toasts { top: calc(var(--vv-arriba) + 12px); }
 @media (pointer: coarse) {
   .caja-obs textarea, input.lleva-nota, .ordenar select, .eo-max input { font-size: 16px; }
 }
+
+/* ---------- Observaciones de un pedido ya enviado ---------- */
+.obs-pedido { display: grid; gap: 14px; }
+.obs-pedido + .obs-pedido { border-top: 1px solid var(--linea); padding-top: 16px; }
+.obs-pedido h3 { font-size: 1.05rem; }
+.obs-pedido textarea { min-height: 64px; }
+.obs-abrir { margin-top: 8px; gap: 6px; min-height: 38px; }
+.comanda.comanda-cambio { outline: 3px solid var(--marca); outline-offset: -1px; }
+.comanda-aviso-nota { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--marca); color: var(--sobre-marca); }
+.comanda-aviso-nota strong { flex: 1; font-size: .95rem; }
+.comanda-aviso-nota button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--sobre-marca); color: var(--marca); font: inherit; font-weight: 800; cursor: pointer; }

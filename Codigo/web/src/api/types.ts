@@ -49,7 +49,7 @@ export interface Sesion {
   user: Usuario | null;
 }
 
-export interface ItemPedido { productId: number; name: string; price: number; quantity: number; category?: string | null; custom?: Personalizacion | null }
+export interface ItemPedido { lineId?: number; productId: number; name: string; price: number; quantity: number; category?: string | null; custom?: Personalizacion | null }
 export interface Persona { name: string; role: Rol }
 
 export interface Repartidor { id: number; code: string; name: string; phone: string; active: boolean }

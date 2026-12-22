@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { salon } from '../../api/endpoints';
-import type { CuentaMesa, MetodoPago, Personalizacion, Producto } from '../../api/types';
+import type { CuentaMesa, MetodoPago, Pedido, Personalizacion, Producto } from '../../api/types';
 import { avisar } from '../../components/Avisos';
 import CajaProductos from '../../components/CajaProductos';
 import Deslizar from '../../components/Deslizar';
 import Frases from '../../components/Frases';
 import Icono from '../../components/Icono';
+import Observaciones, { admiteObservaciones } from '../../components/Observaciones';
 import TomarPedido from '../../components/TomarPedido';
 import { Aviso, CampoDinero, Contador, Vacio } from '../../components/ui';
 import { dinero, ESTADO, hora, METODOS, numPedido, PAGO } from '../../lib/format';
@@ -30,6 +31,8 @@ export default function MesaCuenta() {
   const [notaAbierta, setNotaAbierta] = useState<number | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const envio = useAccion();
+  // Pedido ya enviado al que se le están poniendo observaciones.
+  const [observar, setObservar] = useState<Pedido | null>(null);
   const [vacia, setVacia] = useState(false);
 
   if (error && !cuenta) return <Aviso>{error}</Aviso>;
@@ -139,6 +142,7 @@ export default function MesaCuenta() {
                   </div>
                 ))}
                 {o.note && <p className="caja-nota-orden">Nota: {o.note}</p>}
+                {admiteObservaciones(o) && <button type="button" className="btn btn-borde btn-chico obs-abrir" onClick={() => setObservar(o)}><Icono n="nota" size={16} /> Observaciones</button>}
               </div>
             ))}
           </section>
@@ -147,6 +151,7 @@ export default function MesaCuenta() {
         </aside>
       </div>
 
+      {observar && <Observaciones ps={[observar]} cerrar={() => setObservar(null)} listo={() => { recargar(); }} />}
       {agregar && <TomarPedido destino={{ tipo: 'mesa', mesa: n }} cerrar={() => setAgregar(false)} listo={() => { setAgregar(false); recargar(); }} />}
     </>
   );

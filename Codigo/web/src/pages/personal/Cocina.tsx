@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { pedidos, salon } from '../../api/endpoints';
 import type { Estado, Pedido } from '../../api/types';
 import { avisar } from '../../components/Avisos';
@@ -9,6 +9,7 @@ import Comanda from '../../components/Comanda';
 import { Aviso } from '../../components/ui';
 import { numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
+import { conNotaCambiada, marcarVistas, NOTA_CAMBIADA, notasDe } from '../../lib/notasCocina';
 import { agruparPorMesa, esAgregado } from '../../lib/mesas';
 import { porSalida } from '../../lib/ordenPedidos';
 
@@ -47,6 +48,19 @@ export default function Cocina() {
       .catch(() => avisar('No se pudo llamar al mesero. Revisa la conexión e intenta de nuevo.', 'error'));
   };
 
+  // Si a un pedido que ya está aquí le cambian una observación: suena la campana y la comanda queda resaltada hasta tocar «Visto».
+  const [vistos, setVistos] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cambiadas = useMemo(() => conNotaCambiada((datos ?? []).filter((p) => p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION')), [datos, vistos]);
+  const sonaron = useRef<Map<number, string> | null>(null);
+  useEffect(() => {
+    if (!datos) return;
+    const antes = sonaron.current;
+    const ahora = new Map(datos.map((p) => [p.id, notasDe(p).join('|')]));
+    sonaron.current = ahora;
+    if (antes && [...cambiadas].some((id) => antes.has(id) && antes.get(id) !== ahora.get(id))) window.dispatchEvent(new Event(NOTA_CAMBIADA));
+  }, [datos, cambiadas]);
+
   const cuantos = (e: Estado) => enCocina.filter((p) => p.status === e).length;
 
   return (
@@ -80,7 +94,8 @@ export default function Cocina() {
               {cargando && !datos && <div className="esqueleto" style={{ height: 180 }} />}
               {datos && lista.length === 0 && <div className="columna-vacia">{c.estado === 'RECIBIDO' ? <Pato tam={84} /> : <Icono n={c.icono} size={28} />}{c.vacio}</div>}
               {agruparPorMesa(lista).map((g) => (
-                <Comanda key={g.map((p) => p.id).join('-')} ps={g} agregados={new Set(g.filter((p) => esAgregado(p, enCocina)).map((p) => p.id))}>
+                <Comanda key={g.map((p) => p.id).join('-')} ps={g} notaNueva={g.some((p) => cambiadas.has(p.id))} notaVista={() => { marcarVistas(g); setVistos((v) => v + 1); }}
+                  agregados={new Set(g.filter((p) => esAgregado(p, enCocina)).map((p) => p.id))}>
                   {c.siguiente && (
                     c.siguiente === 'LISTO'
                       ? <Deslizar texto="Desliza: pedido listo" icono="check" tono="ok" disabled={ocupado} alConfirmar={() => avanzar(g, 'LISTO')} />

@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { pedidos } from '../../api/endpoints';
+import type { Pedido } from '../../api/types';
 import Icono from '../../components/Icono';
+import Observaciones, { admiteObservaciones } from '../../components/Observaciones';
 import { Aviso, EstadoBadge } from '../../components/ui';
 import { dinero, hace, minutosDesde, numPedido } from '../../lib/format';
 import { useDatos } from '../../lib/hooks';
@@ -11,6 +14,7 @@ export default function Fuera() {
   const { tipo } = useParams();
   const { rol } = useSesion();
   const activos = useDatos(() => pedidos.activos(), 6000);
+  const [observar, setObservar] = useState<Pedido | null>(null);
   if (tipo !== 'recoger' && tipo !== 'domicilio') return <Navigate to="/salon" replace />;
 
   const dom = tipo === 'domicilio';
@@ -44,7 +48,8 @@ export default function Fuera() {
               <div className="linea"><strong>{p.customerName}</strong><EstadoBadge estado={p.status} /></div>
               <span className="muted chico">Pedido {numPedido(p.id)} · {hace(minutosDesde(p.createdAt))}</span>
               {dom && p.address && <span className="chico fuera-dir"><Icono n="pin" size={14} /> {p.address}{p.neighborhood ? `, ${p.neighborhood}` : ''}</span>}
-              <span className="chico">{p.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span>
+              <span className="chico">{p.items.map((i) => `${i.quantity}× ${i.name}${i.custom?.note ? ` (${i.custom.note})` : ''}`).join(', ')}</span>
+              {p.note && <span className="chico"><b>Nota:</b> {p.note}</span>}
               <div className="linea chico"><span className={`sello-pago ${p.paid ? 'pagado' : 'por-cobrar'}`}>{p.paid ? 'Pagado' : 'Por cobrar'}</span><strong>{dinero(p.total)}</strong></div>
               {/* Se puede corregir mientras no esté listo ni pagado. */}
               <div className="fuera-botones">
@@ -56,12 +61,15 @@ export default function Fuera() {
                 {['RECIBIDO', 'EN_PREPARACION'].includes(p.status) && !p.paid && (
                   <Link className="btn btn-borde btn-chico" to={`/fuera/${tipo}/${p.id}/editar`}><Icono n="editar" size={16} /> Editar pedido</Link>
                 )}
+                {/* Las observaciones se pueden poner aunque ya esté pagado: no cambian el precio. */}
+                {admiteObservaciones(p) && <button className="btn btn-borde btn-chico" onClick={() => setObservar(p)}><Icono n="nota" size={16} /> Observaciones</button>}
               </div>
             </li>
           ))}
         </ul>
       )}
 
+      {observar && <Observaciones ps={[observar]} cerrar={() => setObservar(null)} listo={() => { activos.recargar(); }} />}
     </>
   );
 }

@@ -52,6 +52,8 @@ export const pedidos = {
     courier: string; phone: string;
     collect: 'cliente' | 'domiciliario'; paymentMethod?: MetodoPago; deliveryFee?: number;
   }) => api<Pedido>('POST', `/orders/${id}/dispatch`, d),
+  /** Observaciones de un pedido que sigue en cocina: la general y la de cada producto. Solo se manda lo que cambió. */
+  observaciones: (id: number, d: { note?: string; items?: { lineId: number; note: string }[] }) => api<Pedido>('PATCH', `/orders/${id}/notes`, d),
   servido: (id: number) => api<Pedido>('POST', `/orders/${id}/served`),
   cancelar: (id: number, reason: string) => api<Pedido>('POST', `/orders/${id}/cancel`, { reason }),
   cambiarMesa: (id: number, tableNumber: number) => api<Pedido>('PATCH', `/orders/${id}/table`, { tableNumber }),

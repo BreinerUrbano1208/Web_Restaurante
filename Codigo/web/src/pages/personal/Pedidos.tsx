@@ -5,6 +5,7 @@ import type { MetodoPago, Pedido, Repartidor, TipoPedido } from '../../api/types
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
 import Frases from '../../components/Frases';
+import Observaciones, { admiteObservaciones } from '../../components/Observaciones';
 import { enlaceMapa } from '../../components/PedidoCard';
 import { Aviso, Campo, CampoDinero, EstadoBadge, Hoja, Opcion, Vacio } from '../../components/ui';
 import { dinero, dondeEs, hace, hora, METODOS, minutosDesde, PAGO, numPedido } from '../../lib/format';
@@ -72,6 +73,9 @@ export default function Pedidos() {
   const [plegadas, setPlegadas] = useState<Set<string>>(() => new Set(window.matchMedia('(max-width: 760px)').matches ? ['cocina', 'servidos'] : ['servidos']));
   const [abiertos, setAbiertos] = useState<Set<number>>(() => new Set());
 
+  // Pedido (o pedidos de la mesa) al que se le están poniendo observaciones.
+  const [observar, setObservar] = useState<Pedido[] | null>(null);
+
   const reemplazar = (n: Pedido) => setDatos((ds) => (ds ?? []).map((x) => (x.id === n.id ? n : x))
     .filter((x) => !['ENTREGADO', 'CANCELADO'].includes(x.status)));
 
@@ -111,6 +115,7 @@ export default function Pedidos() {
   /** Acciones secundarias del menú "Más" (las mismas de antes). */
   const opciones = (p: Pedido, cerrar: () => void) => (
     <>
+      {admiteObservaciones(p) && <button onClick={() => { cerrar(); setObservar([p]); }}><Icono n="nota" size={17} /> Observaciones</button>}
       {p.type === 'mesa' && <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {p.tableNumber}</Link>}
       {puedeCaja && p.type === 'mesa' && !p.paid && ['RECIBIDO', 'EN_PREPARACION'].includes(p.status) && (
         <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="billete" size={17} /> Cobrar antes de servir</Link>
@@ -156,6 +161,7 @@ export default function Pedidos() {
   };
   const opcionesGrupo = (ps: Pedido[], cerrar: () => void) => ps.length === 1 ? opciones(ps[0], cerrar) : (
     <>
+      {ps.some(admiteObservaciones) && <button onClick={() => { cerrar(); setObservar(ps); }}><Icono n="nota" size={17} /> Observaciones</button>}
       <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {ps[0].tableNumber}</Link>
       {puedeCaja && ps.some((p) => !p.paid && ['RECIBIDO', 'EN_PREPARACION'].includes(p.status)) && (
         <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="billete" size={17} /> Cobrar antes de servir</Link>
@@ -225,7 +231,7 @@ export default function Pedidos() {
           </section>
         );
       })}
-
+      {observar && <Observaciones ps={observar} cerrar={() => setObservar(null)} listo={(ns) => ns.forEach(reemplazar)} />}
     </>
   );
 }

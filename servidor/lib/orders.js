@@ -28,7 +28,7 @@ const limitePedidos = limitador(40, 10 * 60 * 1000, 'Demasiados pedidos seguidos
 const SELECT_PEDIDOS = `
   select p.*,
          coalesce(
-           json_agg(json_build_object('productId', d.producto_id, 'name', d.nombre_producto,
+           json_agg(json_build_object('lineId', d.id, 'productId', d.producto_id, 'name', d.nombre_producto,
                                       'price', d.precio_unitario, 'quantity', d.cantidad,
                                       'custom', d.personalizacion,
                                       'category', (select x.categoria from productos x where x.id = d.producto_id)) order by d.id)
@@ -72,6 +72,7 @@ const aPedido = (r) => ({
   createdAt: r.creado_en.getTime(),
   updatedAt: r.actualizado_en.getTime(),
   items: r.items.map((i) => ({
+    lineId: i.lineId,
     productId: i.productId,
     name: i.name,
     price: Number(i.price),
@@ -736,6 +737,53 @@ router.put('/salon/orders/:id', salon, asyncH(async (req, res) => {
     await client.query('commit');
     res.json(await obtenerPedido(id));
     push.avisarRoles([ROLES.COCINA], { titulo: 'Pedido modificado', texto: `#${id} cambió: revisa la comanda`, datos: { tipo: 'nuevo', pedidoId: id } });
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+// Agrega o corrige solo las observaciones de un pedido (de cualquier tipo) que sigue en cocina o en la plancha.
+// No toca productos ni precios: por eso también sirve si ya está pagado.
+// Body: { note?, items?: [{ lineId, note }] } — lo que no se manda queda como estaba.
+router.patch('/orders/:id/notes', salon, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const b = req.body || {};
+  const conNota = b.note !== undefined;
+  if (conNota && typeof b.note !== 'string') return error(res, 400, 'La observación no es válida.');
+  const nota = conNota ? b.note.trim() : '';
+  if (nota.length > 300) return error(res, 400, 'Las observaciones son muy largas (máximo 300 caracteres).');
+  const items = b.items === undefined ? [] : b.items;
+  if (!Array.isArray(items) || items.length > 50 || items.some((i) => !parseId(i?.lineId) || typeof i.note !== 'string')) {
+    return error(res, 400, 'Las observaciones de los productos no son válidas.');
+  }
+  const cambios = items.map((i) => ({ linea: Number(i.lineId), nota: i.note.replace(/\s+/g, ' ').trim() }));
+  if (cambios.some((c) => c.nota.length > 140)) return error(res, 400, 'La observación de un producto es muy larga (máximo 140 caracteres).');
+  if (!conNota && !cambios.length) return error(res, 400, 'No hay observaciones para guardar.');
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const { rows } = await client.query('select tipo, numero_mesa, estado from pedidos where id = $1 for update', [id]);
+    const fallar = async (codigo, texto) => { await client.query('rollback'); return error(res, codigo, texto); };
+    if (!rows.length) return await fallar(404, 'Ese pedido no existe.');
+    if (!['RECIBIDO', 'EN_PREPARACION'].includes(rows[0].estado)) return await fallar(409, 'Este pedido ya salió de cocina: ya no se le pueden cambiar las observaciones.');
+    for (const c of cambios) {
+      const l = await client.query('select personalizacion from detalle_pedido where id = $1 and pedido_id = $2', [c.linea, id]);
+      if (!l.rowCount) return await fallar(409, 'El pedido cambió mientras escribías. Vuelve a abrirlo e intenta de nuevo.');
+      const { note: _antes, ...resto } = l.rows[0].personalizacion || {};
+      const nueva = { remove: [], choices: [], ...resto, ...(c.nota ? { note: c.nota } : {}) };
+      const vacia = !nueva.remove.length && !nueva.choices.length && !nueva.note;
+      await client.query('update detalle_pedido set personalizacion = $2 where id = $1', [c.linea, vacia ? null : JSON.stringify(nueva)]);
+    }
+    await client.query('update pedidos set observaciones = case when $2 then $3 else observaciones end, actualizado_en = now() where id = $1', [id, conNota, nota]);
+    await client.query('commit');
+    res.json(await obtenerPedido(id));
+    const donde = rows[0].tipo === 'mesa' ? `Mesa ${rows[0].numero_mesa}` : rows[0].tipo === 'domicilio' ? 'Domicilio' : 'Para llevar';
+    push.avisarRoles([ROLES.COCINA], { titulo: 'Cambió una observación', texto: `#${id} (${donde}): revisa la comanda`, datos: { tipo: 'nuevo', pedidoId: id } });
   } catch (e) {
     await client.query('rollback').catch(() => {});
     throw e;
