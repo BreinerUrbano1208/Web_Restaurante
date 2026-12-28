@@ -4,12 +4,16 @@ import { admin, pedidos, publico } from '../../api/endpoints';
 import type { MetodoPago, Pedido, Repartidor, TipoPedido } from '../../api/types';
 import { avisar, useConfirmar } from '../../components/Avisos';
 import Icono, { type NombreIcono } from '../../components/Icono';
+import CambiarMesa from '../../components/CambiarMesa';
+import MenuMas from '../../components/MenuMas';
+import EliminarProducto, { admiteEliminar } from '../../components/EliminarProducto';
 import Frases from '../../components/Frases';
 import Observaciones, { admiteObservaciones } from '../../components/Observaciones';
 import { enlaceMapa } from '../../components/PedidoCard';
 import { Aviso, Campo, CampoDinero, EstadoBadge, Hoja, Opcion, Vacio } from '../../components/ui';
 import { dinero, dondeEs, hace, hora, METODOS, minutosDesde, PAGO, numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
+import { juntarItems } from '../../lib/juntarItems';
 import { agruparPorMesa, esAgregado } from '../../lib/mesas';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
@@ -35,31 +39,11 @@ const SECCIONES: Seccion[] = [
   { clave: 'servidos', titulo: 'Ya servidos en mesa', icono: 'mesa', ayuda: 'Se cobran desde la cuenta de la mesa', plegable: true,
     de: (p) => p.status === 'LISTO' && !!p.servedAt },
 ];
-/** Menú "Más" con las acciones secundarias de un pedido. */
-function MenuMas({ children }: { children: (cerrar: () => void) => ReactNode }) {
-  const [abierto, setAbierto] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!abierto) return;
-    const f = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAbierto(false); };
-    document.addEventListener('mousedown', f);
-    return () => document.removeEventListener('mousedown', f);
-  }, [abierto]);
-  return (
-    <div className="menu-mas" ref={ref}>
-      <button className="btn btn-borde btn-icono" style={{ width: 44, height: 44 }} onClick={() => setAbierto(!abierto)} aria-label="Más opciones" aria-expanded={abierto}>
-        <Icono n="puntos" />
-      </button>
-      {abierto && <div className="menu-mas-lista" role="menu">{children(() => setAbierto(false))}</div>}
-    </div>
-  );
-}
-
 // Pedidos activos para cajero y administrador (como OrdersScreen.kt + StaffPickup.kt).
 export default function Pedidos() {
   const { rol } = useSesion();
   const puedeCaja = rol === 'cajero' || rol === 'admin';
-  const { datos, setDatos, error, cargando } = useDatos(() => pedidos.activos(), 6000);
+  const { datos, setDatos, error, cargando, recargar } = useDatos(() => pedidos.activos(), 6000);
   const jornada = useDatos(publico.jornada, 30_000);
   const { ocupado, ejecutar } = useAccion();
   const confirmar = useConfirmar();
@@ -75,6 +59,14 @@ export default function Pedidos() {
 
   // Pedido (o pedidos de la mesa) al que se le están poniendo observaciones.
   const [observar, setObservar] = useState<Pedido[] | null>(null);
+
+  // Pedido (o pedidos de la mesa) al que se le va a quitar un producto.
+  const [eliminar, setEliminar] = useState<Pedido[] | null>(null);
+  // Mesa que se va a pasar a otra.
+  const [mover, setMover] = useState<number | null>(null);
+
+  /** Todo lo que tiene abierto la mesa de ese pedido. */
+  const deMesa = (p: Pedido) => (datos ?? []).filter((x) => x.type === 'mesa' && x.tableNumber === p.tableNumber);
 
   const reemplazar = (n: Pedido) => setDatos((ds) => (ds ?? []).map((x) => (x.id === n.id ? n : x))
     .filter((x) => !['ENTREGADO', 'CANCELADO'].includes(x.status)));
@@ -116,6 +108,7 @@ export default function Pedidos() {
   const opciones = (p: Pedido, cerrar: () => void) => (
     <>
       {admiteObservaciones(p) && <button onClick={() => { cerrar(); setObservar([p]); }}><Icono n="nota" size={17} /> Observaciones</button>}
+      {p.type === 'mesa' && <button onClick={() => { cerrar(); setMover(p.tableNumber!); }}><Icono n="mesa" size={17} /> Cambiar de mesa</button>}
       {p.type === 'mesa' && <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {p.tableNumber}</Link>}
       {puedeCaja && p.type === 'mesa' && !p.paid && ['RECIBIDO', 'EN_PREPARACION'].includes(p.status) && (
         <Link to={`/mesa/${p.tableNumber}`} onClick={cerrar}><Icono n="billete" size={17} /> Cobrar antes de servir</Link>
@@ -135,8 +128,10 @@ export default function Pedidos() {
           ))}
         </>
       )}
+      {(admiteEliminar(p) || (puedeCaja && ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status))) && <hr />}
+      {admiteEliminar(p) && <button className="peligro" onClick={() => { cerrar(); setEliminar(p.type === 'mesa' ? deMesa(p) : [p]); }}><Icono n="basura" size={17} /> Eliminar producto</button>}
       {puedeCaja && ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status) && (
-        <><hr /><button className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido</button></>
+        <button className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido</button>
       )}
     </>
   );
@@ -162,11 +157,13 @@ export default function Pedidos() {
   const opcionesGrupo = (ps: Pedido[], cerrar: () => void) => ps.length === 1 ? opciones(ps[0], cerrar) : (
     <>
       {ps.some(admiteObservaciones) && <button onClick={() => { cerrar(); setObservar(ps); }}><Icono n="nota" size={17} /> Observaciones</button>}
+      <button onClick={() => { cerrar(); setMover(ps[0].tableNumber!); }}><Icono n="mesa" size={17} /> Cambiar de mesa</button>
       <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="cuenta" size={17} /> Ver cuenta de la mesa {ps[0].tableNumber}</Link>
       {puedeCaja && ps.some((p) => !p.paid && ['RECIBIDO', 'EN_PREPARACION'].includes(p.status)) && (
         <Link to={`/mesa/${ps[0].tableNumber}`} onClick={cerrar}><Icono n="billete" size={17} /> Cobrar antes de servir</Link>
       )}
-      {puedeCaja && ps.some((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)) && <hr />}
+      {(ps.some(admiteEliminar) || (puedeCaja && ps.some((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)))) && <hr />}
+      {ps.some(admiteEliminar) && <button className="peligro" onClick={() => { cerrar(); setEliminar(deMesa(ps[0])); }}><Icono n="basura" size={17} /> Eliminar producto</button>}
       {puedeCaja && ps.filter((p) => ['RECIBIDO', 'EN_PREPARACION', 'LISTO'].includes(p.status)).map((p) => (
         <button key={p.id} className="peligro" onClick={() => { cerrar(); cancelar(p); }}><Icono n="cerrar" size={17} /> Cancelar pedido {numPedido(p.id)}</button>
       ))}
@@ -223,7 +220,7 @@ export default function Pedidos() {
                   <Fila key={g.map((p) => p.id).join('-')} ps={g} agregados={new Set(g.filter((p) => esAgregado(p, datos ?? [])).map((p) => p.id))} abierta={abiertos.has(g[0].id)}
                     alternar={() => setAbiertos((x) => { const n = new Set(x); if (n.has(g[0].id)) n.delete(g[0].id); else n.add(g[0].id); return n; })}>
                     {principalGrupo(g)}
-                    <MenuMas>{(cerrar) => opcionesGrupo(g, cerrar)}</MenuMas>
+                    <MenuMas titulo={g[0].type === 'mesa' ? `Mesa ${g[0].tableNumber}` : `Pedido ${numPedido(g[0].id)}`}>{(cerrar) => opcionesGrupo(g, cerrar)}</MenuMas>
                   </Fila>
                 ))}
               </div>
@@ -231,6 +228,8 @@ export default function Pedidos() {
           </section>
         );
       })}
+      {eliminar && <EliminarProducto ps={eliminar} cerrar={() => setEliminar(null)} listo={(ns) => ns.forEach(reemplazar)} />}
+      {mover != null && <CambiarMesa mesa={mover} cerrar={() => setMover(null)} listo={() => { recargar(); }} />}
       {observar && <Observaciones ps={observar} cerrar={() => setObservar(null)} listo={(ns) => ns.forEach(reemplazar)} />}
     </>
   );
@@ -245,7 +244,8 @@ function Fila({ ps, agregados, abierta, alternar, children }: { ps: Pedido[]; ag
   const productos = ps.reduce((s, x) => s + x.items.reduce((t, it) => t + it.quantity, 0), 0);
   const estados = [...new Set(ps.map((x) => x.status))];
   const tomaron = [...new Set(ps.flatMap((x) => (x.takenBy ? [x.takenBy.name] : [])))];
-  const items = ps.flatMap((x) => x.items.map((it, i) => ({ it, key: `${x.id}-${i}`, agregado: agregados.has(x.id) })));
+  // Los productos iguales de la mesa, en una sola línea.
+  const items = juntarItems(ps).map(({ clave, it, partes }) => ({ it, key: clave, nuevos: partes.filter((x) => agregados.has(x.p.id)).reduce((s, x) => s + x.it.quantity, 0) }));
   return (
     <div className={`bandeja-fila ${abierta ? 'abierta' : ''}`} role="row">
       <button type="button" className="bf-pedido" aria-expanded={abierta} onClick={alternar}>
@@ -281,7 +281,7 @@ function Fila({ ps, agregados, abierta, alternar, children }: { ps: Pedido[]; ag
       {abierta && (
         <div className="bf-detalle">
           <ul className="caja-items-lista">
-            {items.map(({ it, key, agregado }) => <li key={key} className={agregado ? 'bf-agregado' : ''}><b>{it.quantity}×</b><span>{it.name}<Frases c={it.custom} /></span></li>)}
+            {items.map(({ it, key, nuevos }) => <li key={key} className={nuevos === it.quantity ? 'bf-agregado' : ''}><b>{it.quantity}×</b><span>{it.name}{nuevos > 0 && nuevos < it.quantity && <small className="bf-agregado"> ({nuevos} {nuevos === 1 ? 'agregado' : 'agregados'})</small>}<Frases c={it.custom} /></span></li>)}
           </ul>
           <div className="bf-datos">
             <span><Icono n="reloj" size={15} /> Entró a las {hora(p.createdAt)}{varios && ` · el último a las ${hora(ps[ps.length - 1].createdAt)}`}</span>

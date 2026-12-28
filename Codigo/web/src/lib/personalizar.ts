@@ -1,4 +1,4 @@
-import type { GrupoOpciones, Personalizacion, Producto } from '../api/types';
+import type { Eleccion, GrupoOpciones, Personalizacion, Producto } from '../api/types';
 import { ingredientes } from './tienda';
 
 // Personalización de productos: quitar ingredientes, elegir sabor, sumar adiciones.
@@ -30,6 +30,35 @@ export const MAX_NOTA = 140;
 /** Pesos que suma la personalización a cada unidad. */
 export const extraDe = (c?: Personalizacion | null) => (c?.choices ?? []).reduce((s, x) => s + x.price, 0);
 
+/** Grupo con el que se guardan las adiciones del menú puestas a un plato (igual que en el servidor). Repetida = doble. */
+export const ADICION = 'Adición';
+export const MAX_ADICIONES = 20;
+export const adicionesDe = (c?: Personalizacion | null) => (c?.choices ?? []).filter((x) => x.group === ADICION);
+
+/** La misma personalización, con estas adiciones en vez de las que tenía. */
+export function conAdiciones(c: Personalizacion | null | undefined, adiciones: Eleccion[]): Personalizacion | null {
+  const r: Personalizacion = {
+    remove: c?.remove ?? [],
+    choices: [...(c?.choices ?? []).filter((x) => x.group !== ADICION), ...[...adiciones].sort((a, b) => a.option.localeCompare(b.option, 'es'))],
+    ...(c?.note ? { note: c.note } : {}),
+  };
+  return vacia(r) ? null : r;
+}
+
+/** Pone a cada unidad de una línea por enviar sus adiciones: las que quedan distintas se separan y las iguales se juntan. */
+export function repartirAdiciones<L extends { p: Producto; n: number; extra: Personalizacion | null }>(lineas: L[], i: number, unidades: Eleccion[][]): L[] {
+  const l = lineas[i];
+  if (!l) return lineas;
+  const r: L[] = [];
+  const meter = (x: L) => {
+    const k = claveDe(x.p.id, x.extra);
+    const j = r.findIndex((y) => claveDe(y.p.id, y.extra) === k);
+    if (j < 0) r.push(x); else r[j] = { ...r[j], n: r[j].n + x.n };
+  };
+  lineas.forEach((x, j) => { if (j !== i) meter(x); else unidades.forEach((a) => meter({ ...l, n: 1, extra: conAdiciones(l.extra, a) })); });
+  return r;
+}
+
 /** Clave para juntar líneas iguales del carrito. */
 export const claveDe = (id: number, c?: Personalizacion | null) =>
   vacia(c) ? String(id) : `${id}|${[...c!.remove].sort().join(',')}|${c!.choices.map((x) => `${x.group}:${x.option}`).join(',')}|${(c!.note ?? '').toLowerCase()}`;
@@ -38,9 +67,13 @@ export const claveDe = (id: number, c?: Personalizacion | null) =>
 export function frasesDe(c?: Personalizacion | null): { texto: string; tipo: 'quitar' | 'elegir' | 'sumar' | 'nota' }[] {
   if (vacia(c)) return [];
   return [
-    ...c!.choices.map((x) => (x.price > 0
+    ...c!.choices.filter((x) => x.group !== ADICION).map((x) => (x.price > 0
       ? { texto: `+ ${x.option}`, tipo: 'sumar' as const }
       : { texto: `${x.group}: ${x.option}`, tipo: 'elegir' as const })),
+    ...[...new Set(adicionesDe(c).map((x) => x.option))].map((o) => {
+      const n = adicionesDe(c).filter((x) => x.option === o).length;
+      return { texto: `+ ${o}${n > 1 ? ` ×${n}` : ''}`, tipo: 'sumar' as const };
+    }),
     ...c!.remove.map((x) => ({ texto: `Sin ${x.charAt(0).toLowerCase()}${x.slice(1)}`, tipo: 'quitar' as const })),
     ...(c!.note ? [{ texto: `Nota: ${c!.note}`, tipo: 'nota' as const }] : []),
   ];

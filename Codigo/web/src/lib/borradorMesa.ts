@@ -29,6 +29,14 @@ function guardar<T>(mesa: number, lineas: T[]) {
   window.dispatchEvent(new CustomEvent(EVENTO, { detail: mesa }));
 }
 
+/** Al cambiar de mesa, lo que faltaba por enviar a cocina se va con ella (y se suma a lo que ya hubiera en la otra). */
+export function moverBorrador(de: number, a: number) {
+  const lineas = leer<unknown>(de);
+  if (!lineas.length) return;
+  guardar(a, [...leer<unknown>(a), ...lineas]);
+  guardar(de, []);
+}
+
 /**
  * Como useState, pero lo que lleva cada mesa queda guardado en el equipo.
  * Con mesa null (pedidos para llevar o domicilio) funciona como un useState normal.

@@ -82,12 +82,31 @@ function validarOpciones(o) {
   return { valor: { removable, groups } };
 }
 
+/** Grupo con el que se guardan las adiciones del menú puestas a un plato. Repetida = doble («Tocineta» dos veces). */
+const ADICION = 'Adición';
+const MAX_ADICIONES = 20;
+
+/**
+ * Revisa las adiciones de un plato. catalogo: [{ titulo, precio }]. Devuelve { fallo } o { choices } ordenadas por nombre.
+ */
+function revisarAdiciones(nombres, catalogo, plato) {
+  if (!Array.isArray(nombres) || nombres.length > MAX_ADICIONES) return { fallo: `Máximo ${MAX_ADICIONES} adiciones para ${plato}.` };
+  const choices = [];
+  for (const n of nombres) {
+    const t = texto(n, 80).toLowerCase();
+    const a = catalogo.find((x) => x.titulo.replace(/\s+/g, ' ').trim().toLowerCase() === t);
+    if (!t || !a) return { fallo: `La adición "${texto(n, 80)}" ya no está disponible.` };
+    choices.push({ group: ADICION, option: a.titulo, price: Number(a.precio) });
+  }
+  return { choices: choices.sort((a, b) => a.option.localeCompare(b.option, 'es')) };
+}
+
 /**
  * Revisa lo que eligió el cliente para un producto.
  * Devuelve { fallo } o { remove, choices, extra (pesos por unidad), clave }.
  * notaBasta: el personal puede escribir una observación en vez de elegir lo obligatorio (ej. el sabor).
  */
-function revisarEleccion(prod, it, { notaBasta = false } = {}) {
+function revisarEleccion(prod, it, { notaBasta = false, adiciones = [] } = {}) {
   const quitar = it?.remove === undefined || it?.remove === null ? [] : it.remove;
   const elegir = it?.choices === undefined || it?.choices === null ? [] : it.choices;
   if (!Array.isArray(quitar) || quitar.length > 15 || !Array.isArray(elegir) || elegir.length > 40) {
@@ -109,7 +128,9 @@ function revisarEleccion(prod, it, { notaBasta = false } = {}) {
   const grupos = prod.opciones?.groups || [];
   const choices = [];
   let extra = 0;
+  const deMenu = [];
   for (const c of elegir) {
+    if (c?.group === ADICION) { deMenu.push(c.option); continue; }
     const g = grupos.find((x) => x.name.toLowerCase() === texto(c?.group, 30).toLowerCase());
     const op = g?.options.find((x) => x.name.toLowerCase() === texto(c?.option, 40).toLowerCase());
     if (!g || !op) return { fallo: `Una opción de ${prod.titulo} ya no existe. Vuelve a elegirla.` };
@@ -128,6 +149,10 @@ function revisarEleccion(prod, it, { notaBasta = false } = {}) {
   remove.sort();
   const orden = (x) => grupos.findIndex((g) => g.name === x.group) * 100 + grupos.find((g) => g.name === x.group).options.findIndex((o) => o.name === x.option);
   choices.sort((a, b) => orden(a) - orden(b));
+  const ad = revisarAdiciones(deMenu, adiciones, prod.titulo);
+  if (ad.fallo) return { fallo: ad.fallo };
+  choices.push(...ad.choices);
+  extra += ad.choices.reduce((s, x) => s + x.price, 0);
   // Observaciones del cliente para este producto ("la carne bien asada"). Solo texto, máximo 140.
   if (it?.note !== undefined && it?.note !== null && typeof it.note !== 'string') return { fallo: `La observación de ${prod.titulo} no es válida.` };
   const note = texto(it?.note, 140);
@@ -135,4 +160,4 @@ function revisarEleccion(prod, it, { notaBasta = false } = {}) {
   return { remove, choices, note, extra, clave };
 }
 
-module.exports = { validarOpciones, revisarEleccion, quitables };
+module.exports = { validarOpciones, revisarEleccion, revisarAdiciones, quitables, ADICION };

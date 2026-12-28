@@ -54,6 +54,10 @@ export const pedidos = {
   }) => api<Pedido>('POST', `/orders/${id}/dispatch`, d),
   /** Observaciones de un pedido que sigue en cocina: la general y la de cada producto. Solo se manda lo que cambió. */
   observaciones: (id: number, d: { note?: string; items?: { lineId: number; note: string }[] }) => api<Pedido>('PATCH', `/orders/${id}/notes`, d),
+  /** Quita productos de un pedido que sigue en cocina; quantity es cuántos se quitan. */
+  quitarProductos: (id: number, items: { lineId: number; quantity: number }[]) => api<Pedido>('POST', `/orders/${id}/remove-items`, { items }),
+  /** Deja un plato ya enviado con estas adiciones (la lista completa); quantity es a cuántos de esa línea. */
+  ponerAdiciones: (id: number, items: { lineId: number; quantity: number; addons: string[] }[]) => api<Pedido>('POST', `/orders/${id}/addons`, { items }),
   servido: (id: number) => api<Pedido>('POST', `/orders/${id}/served`),
   cancelar: (id: number, reason: string) => api<Pedido>('POST', `/orders/${id}/cancel`, { reason }),
   cambiarMesa: (id: number, tableNumber: number) => api<Pedido>('PATCH', `/orders/${id}/table`, { tableNumber }),
@@ -76,6 +80,9 @@ export const salon = {
   misLlamados: (table: number) => api<{ id: number; type: string }[]>('GET', `/table-calls?table=${table}`),
   cuenta: (n: number) => api<CuentaMesa>('GET', `/tables/${n}/account`),
   pedirEnMesa: (n: number, items: ItemNuevo[], note: string) => api<Pedido>('POST', `/tables/${n}/orders`, { items, note }),
+  /** Pasa todo lo abierto de una mesa a otra que esté libre. */
+  moverMesa: (de: number, a: number) =>
+    api<{ from: number; to: number; moved: number }>('POST', `/tables/${de}/move`, { tableNumber: a }),
   /** El personal toma un pedido para llevar o a domicilio. */
   pedirFuera: (d: {
     type: 'recoger' | 'domicilio'; customerName: string; phone: string; address?: string; neighborhood?: string;

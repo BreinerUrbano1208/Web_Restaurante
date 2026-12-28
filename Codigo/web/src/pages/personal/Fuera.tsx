@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { pedidos } from '../../api/endpoints';
 import type { Pedido } from '../../api/types';
+import EliminarProducto, { admiteEliminar } from '../../components/EliminarProducto';
 import Icono from '../../components/Icono';
 import Observaciones, { admiteObservaciones } from '../../components/Observaciones';
 import { Aviso, EstadoBadge } from '../../components/ui';
@@ -15,6 +16,7 @@ export default function Fuera() {
   const { rol } = useSesion();
   const activos = useDatos(() => pedidos.activos(), 6000);
   const [observar, setObservar] = useState<Pedido | null>(null);
+  const [eliminar, setEliminar] = useState<Pedido | null>(null);
   if (tipo !== 'recoger' && tipo !== 'domicilio') return <Navigate to="/salon" replace />;
 
   const dom = tipo === 'domicilio';
@@ -63,12 +65,14 @@ export default function Fuera() {
                 )}
                 {/* Las observaciones se pueden poner aunque ya esté pagado: no cambian el precio. */}
                 {admiteObservaciones(p) && <button className="btn btn-borde btn-chico" onClick={() => setObservar(p)}><Icono n="nota" size={16} /> Observaciones</button>}
+                {admiteEliminar(p) && <button className="btn btn-borde btn-chico elim-abrir" onClick={() => setEliminar(p)}><Icono n="basura" size={16} /> Eliminar producto</button>}
               </div>
             </li>
           ))}
         </ul>
       )}
 
+      {eliminar && <EliminarProducto ps={[eliminar]} cerrar={() => setEliminar(null)} listo={() => { activos.recargar(); }} />}
       {observar && <Observaciones ps={[observar]} cerrar={() => setObservar(null)} listo={() => { activos.recargar(); }} />}
     </>
   );

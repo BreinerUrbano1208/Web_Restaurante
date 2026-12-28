@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { pedidos, publico, salon } from '../../api/endpoints';
 import type { MetodoPago, Pedido, Personalizacion, Producto } from '../../api/types';
+import Adiciones, { FlechaAdiciones } from '../../components/Adiciones';
 import { avisar } from '../../components/Avisos';
 import CajaProductos from '../../components/CajaProductos';
 import Frases from '../../components/Frases';
@@ -9,7 +10,8 @@ import Icono from '../../components/Icono';
 import { Aviso, Campo, Contador, Hoja, Vacio } from '../../components/ui';
 import { dinero, numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
-import { claveDe, extraDe, MAX_NOTA, vacia } from '../../lib/personalizar';
+import { adicionesDe, claveDe, extraDe, MAX_NOTA, repartirAdiciones, vacia } from '../../lib/personalizar';
+import { esAdicion } from '../../lib/tienda';
 
 interface Linea { p: Producto; n: number; extra: Personalizacion | null }
 
@@ -44,6 +46,8 @@ function Formulario({ tipo, editar }: { tipo: 'recoger' | 'domicilio'; editar?: 
   const { datos: productos } = useDatos(publico.productos);
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [notaAbierta, setNotaAbierta] = useState<number | null>(null);
+  // Producto por enviar al que se le están poniendo adiciones.
+  const [adicionar, setAdicionar] = useState<number | null>(null);
   const [nota, setNota] = useState(editar?.note ?? '');
   const [nombre, setNombre] = useState(editar?.customerName ?? '');
   const [celular, setCelular] = useState(editar?.phone ?? '');
@@ -162,6 +166,7 @@ function Formulario({ tipo, editar }: { tipo: 'recoger' | 'domicilio'; editar?: 
                     <strong>{l.p.title}</strong><Frases c={l.extra ? { ...l.extra, note: undefined } : null} />
                     {!abierta && conNota && <span className="lleva-nota-txt">Nota: {conNota}</span>}
                   </div>
+                  {!esAdicion(l.p) && <FlechaAdiciones nombre={l.p.title} tiene={adicionesDe(l.extra).length > 0} abrir={() => setAdicionar(i)} />}
                   <button type="button" className={`lleva-nota-btn ${conNota ? 'tiene' : ''}`} aria-expanded={abierta}
                     aria-label={`Nota para ${l.p.title}`} title="Nota para este producto" onClick={() => setNotaAbierta(abierta ? null : i)}>
                     <Icono n="nota" size={18} />
@@ -191,6 +196,10 @@ function Formulario({ tipo, editar }: { tipo: 'recoger' | 'domicilio'; editar?: 
         </aside>
       </div>
 
+      {adicionar !== null && lineas[adicionar] && (
+        <Adiciones nombre={lineas[adicionar].p.title} unidades={Array.from({ length: lineas[adicionar].n }, () => adicionesDe(lineas[adicionar].extra))}
+          cerrar={() => setAdicionar(null)} guardar={(us) => { setNotaAbierta(null); setLineas((ls) => repartirAdiciones(ls, adicionar, us)); }} />
+      )}
       {elegir && (
         <Hoja titulo="Agregar productos" icono={dom ? 'moto' : 'bolsa'} ancha cerrar={() => setElegir(false)}
           pie={<>

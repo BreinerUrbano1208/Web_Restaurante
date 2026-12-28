@@ -14,10 +14,10 @@ export const admiteObservaciones = (p: Pedido) => p.status === 'RECIBIDO' || p.s
 
 const claveItem = (id: number, i: number) => `${id}-${i}`;
 
-/** Ventana para agregar o corregir observaciones de un pedido ya enviado (o de todos los de una mesa). */
-export default function Observaciones({ ps, cerrar, listo }: { ps: Pedido[]; cerrar: () => void; listo: (nuevos: Pedido[]) => void }) {
+/** Ventana para agregar o corregir observaciones de un pedido ya enviado (o de todos los de una mesa). Con `solo` (lineId) muestra únicamente ese producto. */
+export default function Observaciones({ ps, solo, cerrar, listo }: { ps: Pedido[]; solo?: number[]; cerrar: () => void; listo: (nuevos: Pedido[]) => void }) {
   // Se queda con el pedido como estaba al abrir: la lista se actualiza sola y no debe borrar lo que se escribe.
-  const [base] = useState(() => ps.filter(admiteObservaciones));
+  const [base] = useState(() => ps.filter((p) => admiteObservaciones(p) && (!solo || p.items.some((it) => solo.includes(it.lineId ?? 0)))));
   const [notas, setNotas] = useState<Record<string, string>>(() => Object.fromEntries(base.flatMap((p) => [
     [String(p.id), p.note ?? ''], ...p.items.map((it, i) => [claveItem(p.id, i), it.custom?.note ?? '']),
   ])));
@@ -47,6 +47,29 @@ export default function Observaciones({ ps, cerrar, listo }: { ps: Pedido[]; cer
     listo(nuevos);
     cerrar();
   }, setError);
+
+  // Un solo producto: ventana pequeña con su nombre y dónde escribir, nada más.
+  if (solo) {
+    const filas = base.flatMap((p) => p.items.flatMap((it, i) => (solo.includes(it.lineId ?? 0) ? [{ k: claveItem(p.id, i), p, it }] : [])));
+    const uno = filas[0]?.it;
+    return (
+      <Hoja titulo="Observaciones" sub={dondeEs(ps[0])} cerrar={cerrar} chica
+        pie={<button type="submit" form="obs-producto" className="btn btn-primario" disabled={ocupado || !cambios.length}>Guardar</button>}>
+        <form id="obs-producto" className="obs-producto" onSubmit={(e) => { e.preventDefault(); if (!ocupado && cambios.length) guardar(); }}>
+          {!uno && <Aviso>Este producto ya salió de cocina: ya no se le pueden cambiar las observaciones.</Aviso>}
+          {filas.map(({ k, p, it }, n) => (
+            <label key={k} className="obs-fila">
+              <b>{it.quantity}× {it.name}</b>
+              <Frases c={it.custom ? { ...it.custom, note: undefined } : null} />
+              <input autoFocus={n === 0} value={notas[k]} maxLength={MAX_NOTA} enterKeyHint="done" aria-label={`Observaciones de ${it.name}, pedido ${numPedido(p.id)}`}
+                placeholder="Sin cebolla, bien asado…" onChange={(e) => poner(k, e.target.value)} />
+            </label>
+          ))}
+          {error && <Aviso>{error}</Aviso>}
+        </form>
+      </Hoja>
+    );
+  }
 
   return (
     <Hoja titulo="Observaciones" icono="nota" cerrar={cerrar} sub={`${dondeEs(base[0] ?? ps[0])} · ${base.map((p) => numPedido(p.id)).join(' + ')}`}

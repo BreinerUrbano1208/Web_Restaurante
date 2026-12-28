@@ -7,7 +7,7 @@ import { ordenCategorias } from './categoria';
 
 export const sinTildes = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-const esAdicion = (p: Producto) => /adici|extra/.test(sinTildes(p.category));
+export const esAdicion = (p: { category: string }) => /adici|extra/.test(sinTildes(p.category));
 const esBebida = (p: Producto) => /bebid/.test(sinTildes(p.category));
 export const esPlato = (p: Producto) => !esAdicion(p) && !esBebida(p);
 

@@ -6,6 +6,7 @@ import Icono from '../../components/Icono';
 import { Aviso, Vacio } from '../../components/ui';
 import { dinero, hace } from '../../lib/format';
 import { agrupar } from '../../lib/mesas';
+import { resumir } from '../../lib/juntarItems';
 import { useAccion, useAvisoNuevos, useDatos } from '../../lib/hooks';
 import { useNegocio } from '../../state/negocio';
 import { useSesion } from '../../state/sesion';
@@ -122,8 +123,8 @@ export default function Salon() {
                 <div key={s.orderId} className={`pedido ${s.added ? 'agregado' : ''}`}>
                   {s.added && <span className="sello-agregado"><Icono n="mas" size={14} /> Agregado a la mesa {s.table}</span>}
                   <div className="pedido-cabeza"><span className="pedido-num">Mesa {s.table}</span><span className="badge estado-LISTO">Listo {hace(s.minutes)}</span></div>
-                  <ul className="items">{s.items.map((it, i) => <li key={i}><span className="cant">{it.quantity}×</span>{it.name}</li>)}</ul>
-                  {falta.length > 0 && <div className="tambien-mesa"><span>Aún falta en cocina:</span><div>{falta.flatMap((c) => c.items).map((i) => `${i.quantity}× ${i.name}`).join(', ')}</div></div>}
+                  <ul className="items">{resumir(s.items).map((it, i) => <li key={i}><span className="cant">{it.quantity}×</span>{it.name}</li>)}</ul>
+                  {falta.length > 0 && <div className="tambien-mesa"><span>Aún falta en cocina:</span><div>{resumir(falta.flatMap((c) => c.items)).map((i) => `${i.quantity}× ${i.name}`).join(', ')}</div></div>}
                   <button className="btn btn-primario btn-siguiente" disabled={ocupado}
                     onClick={() => ejecutar(async () => { await pedidos.servido(s.orderId); await recargar(); avisar(`Mesa ${s.table} servida`); })}>
                     <Icono n="check" size={18} /> Ya lo serví

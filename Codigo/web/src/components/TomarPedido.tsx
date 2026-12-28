@@ -4,7 +4,9 @@ import type { MetodoPago, Pedido, Personalizacion, Producto } from '../api/types
 import { categoria, ordenCategorias } from '../lib/categoria';
 import { dinero, numPedido } from '../lib/format';
 import { useAccion, useDatos } from '../lib/hooks';
-import { claveDe, esPersonalizable, exigeEleccion, extraDe, MAX_NOTA, vacia } from '../lib/personalizar';
+import { adicionesDe, claveDe, esPersonalizable, exigeEleccion, extraDe, MAX_NOTA, repartirAdiciones, vacia } from '../lib/personalizar';
+import { esAdicion } from '../lib/tienda';
+import Adiciones, { FlechaAdiciones } from './Adiciones';
 import { avisar } from './Avisos';
 import ElegirOpciones from './ElegirOpciones';
 import Frases from './Frases';
@@ -37,6 +39,8 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
   const domicilio = destino.tipo === 'domicilio';
   const [nombre, setNombre] = useState(editar?.customerName ?? '');
   const [celular, setCelular] = useState(editar?.phone ?? '');
+  // Producto por enviar al que se le están poniendo adiciones.
+  const [adicionar, setAdicionar] = useState<number | null>(null);
   const [direccion, setDireccion] = useState(editar?.address ?? '');
   const [barrio, setBarrio] = useState(editar?.neighborhood ?? '');
   // La forma de pago no se pregunta aquí: se elige al cobrar (o en «Cobrar antes de servir»). Al editar se conserva la que tenía.
@@ -185,6 +189,7 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
                     <strong>{l.p.title}</strong><Frases c={sinNota} />
                     {!abierta && l.extra?.note?.trim() && <span className="lleva-nota-txt">Nota: {l.extra.note.trim()}</span>}
                   </div>
+                  {!esAdicion(l.p) && <FlechaAdiciones nombre={l.p.title} tiene={adicionesDe(l.extra).length > 0} abrir={() => setAdicionar(i)} />}
                   <button type="button" className={`lleva-nota-btn ${l.extra?.note?.trim() ? 'tiene' : ''}`} aria-expanded={abierta}
                     aria-label={`Nota para ${l.p.title}`} title="Nota para este producto" onClick={() => setNotaAbierta(abierta ? null : i)}>
                     <Icono n="nota" size={18} />
@@ -201,6 +206,10 @@ export default function TomarPedido({ destino, editar, cerrar, listo }: { destin
         )}
         <label className="campo"><span className="campo-label">Indicaciones para la cocina</span><input value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} placeholder="Sin cebolla…" /></label>
       </div>
+      {adicionar !== null && lineas[adicionar] && (
+        <Adiciones nombre={lineas[adicionar].p.title} unidades={Array.from({ length: lineas[adicionar].n }, () => adicionesDe(lineas[adicionar].extra))}
+          cerrar={() => setAdicionar(null)} guardar={(us) => { setNotaAbierta(null); setLineas((ls) => repartirAdiciones(ls, adicionar, us)); }} />
+      )}
       {eligiendo && <ElegirOpciones p={eligiendo} cerrar={() => setEligiendo(null)} listo={(extra) => { sumar(eligiendo, 1, extra); setEligiendo(null); }} />}
     </Hoja>
   );

@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Pedido } from '../api/types';
+import type { ItemPedido, Pedido } from '../api/types';
 import { esBebida } from '../lib/categoria';
 import { dondeEs, hora, numPedido } from '../lib/format';
+import { juntarItems } from '../lib/juntarItems';
+import type { CambioCocina } from '../lib/notasCocina';
 import Frases from './Frases';
 import Icono from './Icono';
 
-// Lo que cocina va marcando como hecho, por pedido. Se guarda en este navegador para que no se pierda al recargar.
+// Lo que cocina va marcando como hecho, por pedido (el número de cada línea, para que no se corra si quitan un producto). Se guarda en este navegador para que no se pierda al recargar.
 const CLAVE = 'restapp.cocina.hechos';
 const leer = (): Record<string, number[]> => { try { return JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch { return {}; } };
 function guardar(id: number, hechos: number[]) {
@@ -16,6 +18,9 @@ function guardar(id: number, hechos: number[]) {
   for (const viejo of ids.slice(200)) delete todo[viejo];
   localStorage.setItem(CLAVE, JSON.stringify(todo));
 }
+
+/** Número de la línea dentro del pedido. */
+const lineaDe = (p: Pedido, it: ItemPedido) => it.lineId ?? p.items.indexOf(it);
 
 /** Cronómetro de la plancha: suma segundo a segundo desde que el pedido pasó a preparación. */
 function Cronometro({ desde }: { desde: number }) {
@@ -30,28 +35,40 @@ function Cronometro({ desde }: { desde: number }) {
 // Comanda de cocina, simple y todas iguales: dónde va y la hora, el número de pedido,
 // los productos con su descripción (cada uno con su chulo) y el botón.
 // Si una mesa pide algo más, se junta en la misma comanda: lo agregado va con las letras en otro color.
-// Si le cambian una observación cuando ya está en cocina, avisa arriba hasta que toquen «Visto».
-export default function Comanda({ ps, agregados, children, notaNueva, notaVista }: { ps: Pedido[]; agregados: Set<number>; children?: ReactNode; notaNueva?: boolean; notaVista?: () => void }) {
+// Si le cambian una observación o le quitan un producto cuando ya está en cocina, avisa arriba hasta que toquen «Visto».
+export default function Comanda({ ps, agregados, children, cambios = [], cambiosVistos }: { ps: Pedido[]; agregados: Set<number>; children?: ReactNode; cambios?: CambioCocina[]; cambiosVistos?: () => void }) {
+  const quitados = cambios.flatMap((c) => c.quitados);
+  const adiciones = cambios.flatMap((c) => c.adiciones);
   const p = ps[0];
   const [hechos, setHechos] = useState<Record<number, number[]>>(() => { const t = leer(); return Object.fromEntries(ps.map((x) => [x.id, t[x.id] ?? []])); });
-  const marcar = (id: number, i: number) => {
-    const antes = hechos[id] ?? [];
-    const nuevos = antes.includes(i) ? antes.filter((x) => x !== i) : [...antes, i];
-    setHechos((h) => ({ ...h, [id]: nuevos }));
-    guardar(id, nuevos);
+  const marcar = (partes: { p: Pedido; it: ItemPedido }[], hecho: boolean) => {
+    const cambio: Record<number, number[]> = {};
+    for (const { p: x, it } of partes) {
+      const sin = (cambio[x.id] ?? hechos[x.id] ?? []).filter((l) => l !== lineaDe(x, it));
+      cambio[x.id] = hecho ? [...sin, lineaDe(x, it)] : sin;
+    }
+    setHechos((h) => ({ ...h, ...cambio }));
+    for (const [id, v] of Object.entries(cambio)) guardar(Number(id), v);
   };
   const activo = p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION';
-  // Todos los productos de la mesa juntos; las bebidas siempre al final (i = posición original en su pedido, para los chulos).
-  const items = ps.flatMap((x) => x.items.map((it, i) => ({ it, i, id: x.id, agregado: agregados.has(x.id) })));
+  // Todos los productos de la mesa juntos; las bebidas siempre al final.
+  // Los iguales van en una sola línea (2×). Lo que ya tiene chulo no se mezcla con lo que falta por hacer.
+  const items = juntarItems(ps, (x, it) => (activo && (hechos[x.id] ?? []).includes(lineaDe(x, it)) ? 'hecho' : ''))
+    .map((g) => ({ ...g, hecho: g.clave.endsWith('~hecho'), nuevos: g.partes.filter((x) => agregados.has(x.p.id)).reduce((s, x) => s + x.it.quantity, 0) }));
   const orden = [...items.filter((x) => !esBebida(x.it.category)), ...items.filter((x) => esBebida(x.it.category))];
   const enPlancha = ps.map((x) => x.prepStartedAt).filter((t): t is number => !!t);
   const notas = ps.filter((x) => x.note);
   return (
-    <article className={`pedido comanda ${ps.every((x) => agregados.has(x.id)) && !p.servedAt ? 'comanda-agregada' : ''} ${notaNueva ? 'comanda-cambio' : ''}`}>
-      {notaNueva && (
+    <article className={`pedido comanda ${ps.every((x) => agregados.has(x.id)) && !p.servedAt ? 'comanda-agregada' : ''} ${cambios.length ? 'comanda-cambio' : ''}`}>
+      {cambios.length > 0 && (
         <div className="comanda-aviso-nota" role="alert">
-          <Icono n="nota" size={18} /><strong>Cambió la observación</strong>
-          <button type="button" onClick={notaVista}>Visto</button>
+          <Icono n={quitados.length ? 'alerta' : 'nota'} size={18} />
+          <div>
+            {quitados.length > 0 && <strong>Ya no va: <s>{quitados.join(', ')}</s></strong>}
+            {adiciones.length > 0 && <strong>Adición nueva: {adiciones.join(', ')}</strong>}
+            {cambios.some((c) => c.nota) && <strong>Cambió la observación</strong>}
+          </div>
+          <button type="button" onClick={cambiosVistos}>Visto</button>
         </div>
       )}
       <div className="comanda-cabeza">
@@ -67,13 +84,13 @@ export default function Comanda({ ps, agregados, children, notaNueva, notaVista 
         {p.status === 'EN_PREPARACION' && enPlancha.length > 0 && <Cronometro desde={Math.min(...enPlancha)} />}
       </div>
       <ul className="comanda-items">
-        {orden.map(({ it, i, id, agregado }) => {
-          const hecho = activo && (hechos[id] ?? []).includes(i);
+        {orden.map(({ clave, it, partes, hecho, nuevos }) => {
+          const agregado = nuevos === it.quantity;
           return (
-            <li key={`${id}-${i}`} className={`${hecho ? 'hecho' : ''} ${agregado ? 'comanda-de-agregado' : ''}`}>
-              <b>{it.quantity}×</b> <span className="comanda-prod">{it.name}<Frases c={it.custom} /></span>
+            <li key={clave} className={`${hecho ? 'hecho' : ''} ${agregado ? 'comanda-de-agregado' : ''}`}>
+              <b>{it.quantity}×</b> <span className="comanda-prod">{it.name}{nuevos > 0 && !agregado && <small className="comanda-de-agregado"> ({nuevos} {nuevos === 1 ? 'agregado' : 'agregados'})</small>}<Frases c={it.custom} /></span>
               {activo && (
-                <button type="button" className="comanda-chulo" role="checkbox" aria-checked={hecho} onClick={() => marcar(id, i)}
+                <button type="button" className="comanda-chulo" role="checkbox" aria-checked={hecho} onClick={() => marcar(partes, !hecho)}
                   aria-label={`${it.quantity} ${it.name}: ${hecho ? 'hecho' : 'por hacer'}`} title={hecho ? 'Quitar marca' : 'Marcar como hecho'}>
                   <Icono n="check" size={16} />
                 </button>

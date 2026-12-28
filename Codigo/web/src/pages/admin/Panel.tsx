@@ -5,6 +5,7 @@ import type { Estado, Pedido } from '../../api/types';
 import Icono, { type NombreIcono } from '../../components/Icono';
 import { Aviso, Vacio } from '../../components/ui';
 import { dinero, hace, minutosDesde, numPedido } from '../../lib/format';
+import { resumir } from '../../lib/juntarItems';
 import { useDatos } from '../../lib/hooks';
 
 // En el celular no hay menú izquierdo: los apartados van como iconos grandes arriba del inicio.
@@ -107,7 +108,7 @@ export default function Panel() {
                       <Link key={p.id} to={enlaceDe(p)} className="panel-pedido">
                         <strong>{numPedido(p.id)} · {dondeDe(p)}</strong>
                         <span className="muted chico">{p.customerName} · {hace(minutosDesde(p.createdAt))}</span>
-                        <span className="linea chico"><span className="panel-items">{p.items.map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span><b>{dinero(p.total)}</b></span>
+                        <span className="linea chico"><span className="panel-items">{resumir(p.items).map((i) => `${i.quantity}× ${i.name}`).join(', ')}</span><b>{dinero(p.total)}</b></span>
                       </Link>
                     ))}
                   </div>

@@ -213,12 +213,7 @@
 .pie-pedido { display: flex; gap: 8px; align-items: center; }
 .pie-pedido .btn-primario, .pie-pedido .btn-suave { flex: 1; }
 .menu-mas { position: relative; }
-.menu-mas-lista { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 10; min-width: 220px; padding: 6px; border-radius: 16px; background: var(--superficie); box-shadow: var(--sombra-3); animation: menu-in .25s var(--resorte) both; transform-origin: 100% 100%; }
 @keyframes menu-in { from { opacity: 0; transform: scale(.9) translateY(6px); } }
-.menu-mas-lista button, .menu-mas-lista a { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; border-radius: 10px; cursor: pointer; color: var(--tinta); font-weight: 600; font-size: .9rem; text-decoration: none; text-align: left; }
-.menu-mas-lista button:hover, .menu-mas-lista a:hover { background: var(--hundido); }
-.menu-mas-lista .peligro { color: var(--error); }
-.menu-mas-lista hr { border: 0; border-top: 1px solid var(--linea); margin: 4px 0; }
 .repartidor { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 16px; background: var(--superficie); box-shadow: inset 0 0 0 1.5px var(--linea); cursor: pointer; text-align: left; color: var(--tinta); transition: all .2s var(--salida); animation: entrar .3s var(--salida) both; }
 .repartidor:hover { box-shadow: inset 0 0 0 2px var(--marca); background: var(--marca-suave); }
 .avatar { width: 42px; height: 42px; border-radius: 99px; display: grid; place-items: center; font-weight: 800; flex-shrink: 0; background: var(--t5); color: var(--t5-tinta); }
@@ -747,7 +742,6 @@ a.panel-cifra:hover { transform: translateY(-2px); }
   .bf-detalle { grid-area: detalle; grid-template-columns: 1fr; padding-left: 0; }
 }
 /* En las filas de la bandeja el menú «…» se abre hacia abajo para que no lo tape la barra de arriba. */
-.bandeja-fila .menu-mas-lista { top: calc(100% + 6px); bottom: auto; transform-origin: 100% 0; z-index: 20; }
 .bf-estado { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* Para llevar y domicilios: botón para corregir un pedido que aún no sale de cocina */

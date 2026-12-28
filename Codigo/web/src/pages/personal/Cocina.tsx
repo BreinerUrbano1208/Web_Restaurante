@@ -9,7 +9,7 @@ import Comanda from '../../components/Comanda';
 import { Aviso } from '../../components/ui';
 import { numPedido } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
-import { conNotaCambiada, marcarVistas, NOTA_CAMBIADA, notasDe } from '../../lib/notasCocina';
+import { anotarCancelado, cambiosDe, huellaDe, marcarVistas, NOTA_CAMBIADA } from '../../lib/notasCocina';
 import { agruparPorMesa, esAgregado } from '../../lib/mesas';
 import { porSalida } from '../../lib/ordenPedidos';
 
@@ -48,18 +48,34 @@ export default function Cocina() {
       .catch(() => avisar('No se pudo llamar al mesero. Revisa la conexión e intenta de nuevo.', 'error'));
   };
 
-  // Si a un pedido que ya está aquí le cambian una observación: suena la campana y la comanda queda resaltada hasta tocar «Visto».
+  // Si a un pedido que ya está aquí le cambian una observación o le quitan un producto: suena la campana y la comanda queda resaltada hasta tocar «Visto».
   const [vistos, setVistos] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const cambiadas = useMemo(() => conNotaCambiada((datos ?? []).filter((p) => p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION')), [datos, vistos]);
+  const cambiadas = useMemo(() => cambiosDe((datos ?? []).filter((p) => p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION')), [datos, vistos]);
   const sonaron = useRef<Map<number, string> | null>(null);
   useEffect(() => {
     if (!datos) return;
     const antes = sonaron.current;
-    const ahora = new Map(datos.map((p) => [p.id, notasDe(p).join('|')]));
+    const ahora = new Map(datos.map((p) => [p.id, huellaDe(p)]));
     sonaron.current = ahora;
-    if (antes && [...cambiadas].some((id) => antes.has(id) && antes.get(id) !== ahora.get(id))) window.dispatchEvent(new Event(NOTA_CAMBIADA));
+    if (antes && [...cambiadas.keys()].some((id) => antes.has(id) && antes.get(id) !== ahora.get(id))) window.dispatchEvent(new Event(NOTA_CAMBIADA));
   }, [datos, cambiadas]);
+
+  // Si cancelan un pedido de una mesa que tiene otro aquí, la comanda que queda dice qué ya no va.
+  const enFuego = useRef<Pedido[]>([]);
+  useEffect(() => {
+    if (!datos) return;
+    const ahora = datos.filter((p) => p.type === 'mesa' && (p.status === 'RECIBIDO' || p.status === 'EN_PREPARACION'));
+    const faltan = enFuego.current.filter((p) => !datos.some((x) => x.id === p.id))
+      .flatMap((p) => { const queda = ahora.find((x) => x.tableNumber === p.tableNumber); return queda ? [{ p, queda }] : []; });
+    enFuego.current = ahora;
+    if (!faltan.length) return;
+    pedidos.novedades().then((ns) => {
+      const cancelados = faltan.filter(({ p }) => ns.some((x) => x.id === p.id && x.status === 'CANCELADO'));
+      for (const { p, queda } of cancelados) anotarCancelado(p, queda);
+      if (cancelados.length) setVistos((v) => v + 1);
+    }).catch(() => { /* sin conexión: el sonido de cancelado ya avisa */ });
+  }, [datos]);
 
   const cuantos = (e: Estado) => enCocina.filter((p) => p.status === e).length;
 
@@ -94,7 +110,7 @@ export default function Cocina() {
               {cargando && !datos && <div className="esqueleto" style={{ height: 180 }} />}
               {datos && lista.length === 0 && <div className="columna-vacia">{c.estado === 'RECIBIDO' ? <Pato tam={84} /> : <Icono n={c.icono} size={28} />}{c.vacio}</div>}
               {agruparPorMesa(lista).map((g) => (
-                <Comanda key={g.map((p) => p.id).join('-')} ps={g} notaNueva={g.some((p) => cambiadas.has(p.id))} notaVista={() => { marcarVistas(g); setVistos((v) => v + 1); }}
+                <Comanda key={g.map((p) => p.id).join('-')} ps={g} cambios={g.flatMap((p) => cambiadas.get(p.id) ?? [])} cambiosVistos={() => { marcarVistas(g); setVistos((v) => v + 1); }}
                   agregados={new Set(g.filter((p) => esAgregado(p, enCocina)).map((p) => p.id))}>
                   {c.siguiente && (
                     c.siguiente === 'LISTO'

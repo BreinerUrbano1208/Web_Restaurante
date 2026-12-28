@@ -5,7 +5,7 @@ const { METODOS_PAGO, celularColombiano, error, asyncH, limitador } = require('.
 const { personal, soloAdmin, cajeroAdmin, salon, soloCliente, ROLES } = require('./auth');
 const negocio = require('./negocio');
 const push = require('./push');
-const { revisarEleccion } = require('./opciones');
+const { revisarEleccion, revisarAdiciones, ADICION } = require('./opciones');
 
 const router = express.Router();
 
@@ -94,6 +94,11 @@ async function quienSoy(db, req) {
 
 // Lee los productos pedidos y arma cada línea con su personalización y su precio (siempre desde la base).
 // items: [{ productId, quantity, remove?: [..], choices?: [{ group, option }] }]
+async function catalogoAdiciones(db) {
+  const { rows } = await db.query("select titulo, precio from productos where disponible = true and categoria ~* 'adici|extra'");
+  return rows;
+}
+
 async function prepararLineas(db, items, reglas) {
   if (!Array.isArray(items) || !items.length || items.length > 50) return { fallo: [400, 'El pedido no tiene productos.'] };
   for (const it of items) {
@@ -106,10 +111,12 @@ async function prepararLineas(db, items, reglas) {
     'select id, titulo, descripcion, precio, opciones from productos where id = any($1::int[]) and disponible = true', [ids]);
   if (prods.length !== ids.length) return { fallo: [409, 'Algún producto ya no está disponible. Actualiza el menú.'] };
 
+  const conAdiciones = items.some((it) => Array.isArray(it.choices) && it.choices.some((c) => c?.group === ADICION));
+  const adiciones = conAdiciones ? await catalogoAdiciones(db) : [];
   const porClave = new Map();
   for (const it of items) {
     const p = prods.find((x) => x.id === Number(it.productId));
-    const e = revisarEleccion(p, it, reglas);
+    const e = revisarEleccion(p, it, { ...reglas, adiciones });
     if (e.fallo) return { fallo: [400, e.fallo] };
     const previa = porClave.get(e.clave);
     if (previa) { previa.cantidad = Math.min(99, previa.cantidad + Number(it.quantity)); continue; }
@@ -792,6 +799,139 @@ router.patch('/orders/:id/notes', salon, asyncH(async (req, res) => {
   }
 }));
 
+// Pone o cambia las adiciones de un plato que ya se envió, mientras siga en cocina o en la plancha y no esté pagado.
+// Si de ese plato hay varios (2× filete) y solo uno lleva la adición, ese se separa en su propia línea.
+// Body: { items: [{ lineId, quantity, addons: ['Tocineta', 'Tocineta', 'Queso'] }] } — addons es la lista completa que queda.
+router.post('/orders/:id/addons', salon, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const items = req.body?.items;
+  if (!Array.isArray(items) || !items.length || items.length > 50
+    || items.some((i) => !parseId(i?.lineId) || !parseId(i.quantity) || !Array.isArray(i.addons) || i.addons.some((a) => typeof a !== 'string'))) {
+    return error(res, 400, 'Elige qué adición quieres poner.');
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const fallar = async (codigo, texto) => { await client.query('rollback'); return error(res, codigo, texto); };
+    const { rows } = await client.query('select tipo, numero_mesa, estado, pagado from pedidos where id = $1 for update', [id]);
+    if (!rows.length) return await fallar(404, 'Ese pedido no existe.');
+    const ped = rows[0];
+    if (!['RECIBIDO', 'EN_PREPARACION'].includes(ped.estado)) return await fallar(409, 'Este pedido ya salió de cocina: ya no se le pueden poner adiciones.');
+    if (ped.pagado) return await fallar(409, 'Este pedido ya está pagado: pide la adición como un producto nuevo.');
+
+    const catalogo = await catalogoAdiciones(client);
+    const { rows: lineas } = await client.query(
+      'select id, producto_id, nombre_producto, cantidad, precio_unitario, personalizacion from detalle_pedido where pedido_id = $1', [id]);
+    const platos = [];
+    for (const it of items) {
+      const l = lineas.find((x) => x.id === Number(it.lineId));
+      const n = Number(it.quantity);
+      if (!l || n > l.cantidad) return await fallar(409, 'El pedido cambió mientras elegías. Vuelve a abrirlo e intenta de nuevo.');
+      const antes = l.personalizacion || {};
+      const viejas = (antes.choices || []).filter((c) => c.group === ADICION);
+      // Las que ya tenía conservan el precio con que se pidieron.
+      const e = revisarAdiciones(it.addons, [...viejas.map((c) => ({ titulo: c.option, precio: c.price })), ...catalogo], l.nombre_producto);
+      if (e.fallo) return await fallar(400, e.fallo);
+      const nueva = { remove: [], ...antes, choices: [...(antes.choices || []).filter((c) => c.group !== ADICION), ...e.choices] };
+      const vacia = !nueva.remove.length && !nueva.choices.length && !nueva.note;
+      const suma = (cs) => cs.reduce((s, c) => s + Math.round(Number(c.price) * 100), 0);
+      const precio = (Math.round(Number(l.precio_unitario) * 100) - suma(viejas) + suma(e.choices)) / 100;
+      const custom = vacia ? null : JSON.stringify(nueva);
+      if (n === l.cantidad) {
+        await client.query('update detalle_pedido set personalizacion = $2, precio_unitario = $3 where id = $1', [l.id, custom, precio]);
+        l.cantidad = 0; // esta línea ya quedó: no se vuelve a tocar en este cambio
+      } else {
+        await client.query('update detalle_pedido set cantidad = cantidad - $2 where id = $1', [l.id, n]);
+        l.cantidad -= n;
+        await client.query(
+          `insert into detalle_pedido (pedido_id, producto_id, nombre_producto, cantidad, precio_unitario, personalizacion)
+           values ($1, $2, $3, $4, $5, $6)`, [id, l.producto_id, l.nombre_producto, n, precio, custom]);
+      }
+      platos.push(l.nombre_producto);
+    }
+    await client.query(
+      `update pedidos set total = (select sum(cantidad * precio_unitario) from detalle_pedido where pedido_id = $1), actualizado_en = now()
+        where id = $1`, [id]);
+    await client.query('commit');
+    res.json(await obtenerPedido(id));
+    const donde = ped.tipo === 'mesa' ? `Mesa ${ped.numero_mesa}` : ped.tipo === 'domicilio' ? 'Domicilio' : 'Para llevar';
+    push.avisarRoles([ROLES.COCINA], { titulo: 'Cambió una adición', texto: `#${id} (${donde}): ${[...new Set(platos)].join(', ')}`, datos: { tipo: 'nuevo', pedidoId: id } });
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+// Quita productos de un pedido (de cualquier tipo) que sigue en cocina o en la plancha: el cliente ya no los quiere.
+// El total se vuelve a calcular con lo que queda. No toca uno ya pagado.
+// Si el pedido queda vacío: en una mesa que tiene otros pedidos abiertos, ese pedido se cancela solo; si no, se rechaza.
+// Body: { items: [{ lineId, quantity }] } — quantity es cuántos se quitan.
+router.post('/orders/:id/remove-items', salon, asyncH(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return error(res, 400, 'Id no válido.');
+  const items = req.body?.items;
+  if (!Array.isArray(items) || !items.length || items.length > 50 || items.some((i) => !parseId(i?.lineId) || !parseId(i.quantity))
+    || new Set(items.map((i) => Number(i.lineId))).size !== items.length) {
+    return error(res, 400, 'Elige qué producto quieres eliminar.');
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const fallar = async (codigo, texto) => { await client.query('rollback'); return error(res, codigo, texto); };
+    const { rows } = await client.query('select tipo, numero_mesa, estado, pagado from pedidos where id = $1 for update', [id]);
+    if (!rows.length) return await fallar(404, 'Ese pedido no existe.');
+    const ped = rows[0];
+    if (!['RECIBIDO', 'EN_PREPARACION'].includes(ped.estado)) return await fallar(409, 'Este pedido ya salió de cocina: ya no se le pueden quitar productos.');
+    if (ped.pagado) return await fallar(409, 'Este pedido ya está pagado: no se le pueden quitar productos.');
+
+    const { rows: lineas } = await client.query('select id, nombre_producto, cantidad from detalle_pedido where pedido_id = $1', [id]);
+    const quitados = [];
+    for (const it of items) {
+      const l = lineas.find((x) => x.id === Number(it.lineId));
+      const n = Number(it.quantity);
+      if (!l || n > l.cantidad) return await fallar(409, 'El pedido cambió mientras elegías. Vuelve a abrirlo e intenta de nuevo.');
+      l.cantidad -= n;
+      quitados.push(`${n}× ${l.nombre_producto}`);
+    }
+    const avisarCocina = () => {
+      const donde = ped.tipo === 'mesa' ? `Mesa ${ped.numero_mesa}` : ped.tipo === 'domicilio' ? 'Domicilio' : 'Para llevar';
+      push.avisarRoles([ROLES.COCINA], { titulo: 'Quitaron un producto', texto: `#${id} (${donde}): ya no va ${quitados.join(', ')}`, datos: { tipo: 'nuevo', pedidoId: id } });
+    };
+    if (!lineas.some((l) => l.cantidad > 0)) {
+      const otros = ped.tipo === 'mesa' ? await client.query(
+        "select 1 from pedidos where tipo = 'mesa' and numero_mesa = $1 and id <> $2 and estado = any($3::text[]) limit 1", [ped.numero_mesa, id, ACTIVOS]) : null;
+      if (!otros?.rowCount) return await fallar(409, 'El pedido quedaría vacío. Si el cliente ya no quiere nada, cancélalo.');
+      await client.query(
+        "update pedidos set estado = 'CANCELADO', motivo_cancelacion = 'Se quitó de la cuenta de la mesa', actualizado_en = now() where id = $1", [id]);
+      await client.query('commit');
+      res.json(await obtenerPedido(id));
+      avisarCocina();
+      return;
+    }
+    for (const it of items) {
+      const l = lineas.find((x) => x.id === Number(it.lineId));
+      if (l.cantidad === 0) await client.query('delete from detalle_pedido where id = $1', [l.id]);
+      else await client.query('update detalle_pedido set cantidad = $2 where id = $1', [l.id, l.cantidad]);
+    }
+    await client.query(
+      `update pedidos set total = (select sum(cantidad * precio_unitario) from detalle_pedido where pedido_id = $1), actualizado_en = now()
+        where id = $1`, [id]);
+    await client.query('commit');
+    res.json(await obtenerPedido(id));
+    avisarCocina();
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
 // Lee el método de pago y las observaciones que mandan al cobrar una mesa.
 function datosCobroMesa(req, res) {
   const metodo = String(req.body?.paymentMethod || '').toUpperCase();
@@ -926,6 +1066,46 @@ router.post('/orders/:id/cancel', cajeroAdmin, asyncH(async (req, res) => {
   }
   res.json(await obtenerPedido(id));
   await avisarCambio(id, 'CANCELADO');
+}));
+
+// Pasa todo lo que tiene abierto una mesa (pedidos y llamados) a otra mesa que esté libre.
+// Body: { tableNumber }
+router.post('/tables/:numero/move', salon, asyncH(async (req, res) => {
+  const de = numeroMesa(req.params.numero);
+  const a = numeroMesa(req.body?.tableNumber);
+  if (!de || !a) return error(res, 400, 'Mesa no válida.');
+  if (de === a) return error(res, 400, 'El pedido ya está en esa mesa.');
+
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const fallar = async (codigo, texto) => { await client.query('rollback'); return error(res, codigo, texto); };
+    // Se bloquean las dos mesas (siempre en el mismo orden) para que dos cambios a la vez no se crucen.
+    const m = await client.query('select numero, activa from mesas where numero = any($1::int[]) order by numero for update', [[de, a]]);
+    if (!m.rows.some((x) => x.numero === a && x.activa)) return await fallar(409, 'Esa mesa no está registrada o no está activa.');
+    const ocupada = await client.query("select 1 from pedidos where tipo = 'mesa' and numero_mesa = $1 and estado = any($2::text[]) limit 1", [a, ACTIVOS]);
+    if (ocupada.rowCount) return await fallar(409, `La mesa ${a} está ocupada. Elige una mesa libre.`);
+    const r = await client.query(
+      `update pedidos set numero_mesa = $2, actualizado_en = now()
+        where tipo = 'mesa' and numero_mesa = $1 and estado = any($3::text[]) returning id, estado`, [de, a, ACTIVOS]);
+    if (!r.rowCount) return await fallar(409, `La mesa ${de} no tiene pedidos para pasar.`);
+    // Los llamados también se pasan; si la otra mesa ya tenía uno igual, no se repite.
+    await client.query(
+      `update llamados l set estado = 'ATENDIDO', atendido_en = now()
+        where numero_mesa = $1 and estado = 'PENDIENTE'
+          and exists (select 1 from llamados x where x.numero_mesa = $2 and x.tipo = l.tipo and x.estado = 'PENDIENTE')`, [de, a]);
+    await client.query("update llamados set numero_mesa = $2 where numero_mesa = $1 and estado = 'PENDIENTE'", [de, a]);
+    await client.query('commit');
+    res.json({ from: de, to: a, moved: r.rowCount });
+    if (r.rows.some((x) => EN_COCINA.includes(x.estado))) {
+      push.avisarRoles([ROLES.COCINA], { titulo: 'Cambio de mesa', texto: `Lo de la mesa ${de} ahora es de la mesa ${a}`, datos: { tipo: 'nuevo', pedidoId: r.rows[0].id } });
+    }
+  } catch (e) {
+    await client.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
 }));
 
 // Cambia la mesa de un pedido activo. La mesa nueva debe estar registrada y activa.

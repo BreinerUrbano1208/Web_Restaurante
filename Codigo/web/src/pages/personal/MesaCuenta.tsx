@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { salon } from '../../api/endpoints';
-import type { CuentaMesa, MetodoPago, Pedido, Personalizacion, Producto } from '../../api/types';
-import { avisar } from '../../components/Avisos';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { pedidos, salon } from '../../api/endpoints';
+import type { CuentaMesa, Eleccion, MetodoPago, Personalizacion, Producto } from '../../api/types';
+import Adiciones, { FlechaAdiciones } from '../../components/Adiciones';
+import { avisar, useConfirmar } from '../../components/Avisos';
 import CajaProductos from '../../components/CajaProductos';
+import CambiarMesa from '../../components/CambiarMesa';
 import Deslizar from '../../components/Deslizar';
+import EliminarProducto, { admiteEliminar } from '../../components/EliminarProducto';
 import Frases from '../../components/Frases';
-import Icono from '../../components/Icono';
+import Icono, { type NombreIcono } from '../../components/Icono';
 import Observaciones, { admiteObservaciones } from '../../components/Observaciones';
+import MenuMas from '../../components/MenuMas';
 import TomarPedido from '../../components/TomarPedido';
-import { Aviso, CampoDinero, Contador, Vacio } from '../../components/ui';
+import { Aviso, CampoDinero, Contador, Hoja, Vacio } from '../../components/ui';
 import { dinero, ESTADO, hora, METODOS, numPedido, PAGO } from '../../lib/format';
 import { useAccion, useDatos } from '../../lib/hooks';
 import { useBorradorMesa } from '../../lib/borradorMesa';
-import { esAgregado } from '../../lib/mesas';
-import { claveDe, extraDe, MAX_NOTA, vacia as sinCambios } from '../../lib/personalizar';
+import { juntarItems, type ItemJunto } from '../../lib/juntarItems';
+import { adicionesDe, claveDe, extraDe, MAX_NOTA, repartirAdiciones, vacia as sinCambios } from '../../lib/personalizar';
+import { esAdicion } from '../../lib/tienda';
 import { useNegocio } from '../../state/negocio';
+import { useSesion } from '../../state/sesion';
 
 interface Linea { p: Producto; n: number; extra: Personalizacion | null }
 
@@ -29,10 +35,25 @@ export default function MesaCuenta() {
   // Lo que se va armando para la mesa queda guardado aunque se cambie de apartado.
   const [lineas, setLineas] = useBorradorMesa<Linea>(n);
   const [notaAbierta, setNotaAbierta] = useState<number | null>(null);
+  // Producto por enviar al que se le están poniendo adiciones.
+  const [adicionar, setAdicionar] = useState<number | null>(null);
+  // …o el que ya está en la cuenta.
+  const [adicionarEnviado, setAdicionarEnviado] = useState<ItemJunto | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const envio = useAccion();
-  // Pedido ya enviado al que se le están poniendo observaciones.
-  const [observar, setObservar] = useState<Pedido | null>(null);
+  // Observaciones de un producto ya enviado a cocina (botón antes del precio).
+  const [observarSolo, setObservarSolo] = useState<number[] | null>(null);
+  // Quitar un producto de lo que ya se envió.
+  const [eliminar, setEliminar] = useState(false);
+  // Pasar la cuenta a otra mesa: al terminar se abre la mesa nueva.
+  const [mover, setMover] = useState(false);
+  const navegar = useNavigate();
+  // Cobrar antes de servir, en su propia ventana.
+  const [cobrarAntes, setCobrarAntes] = useState(false);
+  const { rol } = useSesion();
+  const puedeCaja = rol === 'cajero' || rol === 'admin';
+  const confirmar = useConfirmar();
+  const cancelacion = useAccion();
   const [vacia, setVacia] = useState(false);
 
   if (error && !cuenta) return <Aviso>{error}</Aviso>;
@@ -75,6 +96,45 @@ export default function MesaCuenta() {
   };
   const vista = vacia ? { ...cuenta, orders: [], total: 0, subtotal: 0, inc: 0 } : cuenta;
 
+  const enCocina = vista.orders.some((o) => o.status === 'RECIBIDO' || o.status === 'EN_PREPARACION');
+
+  // Adiciones para un producto que ya está en la cuenta: solo se mandan los platos que cambiaron.
+  const ponerAdiciones = async (g: ItemJunto, us: Eleccion[][]) => {
+    const antes = JSON.stringify(adicionesDe(g.it.custom).map((a) => a.option).sort());
+    const porPedido = new Map<number, Map<string, { lineId: number; quantity: number; addons: string[] }>>();
+    editablesDe(g).forEach(({ id, lineId }, i) => {
+      const addons = us[i].map((a) => a.option).sort();
+      const k = JSON.stringify(addons);
+      if (k === antes) return;
+      const m = porPedido.get(id) ?? new Map<string, { lineId: number; quantity: number; addons: string[] }>();
+      const x = m.get(lineId + k);
+      m.set(lineId + k, { lineId, addons, quantity: (x?.quantity ?? 0) + 1 });
+      porPedido.set(id, m);
+    });
+    try {
+      for (const [id, m] of porPedido) await pedidos.ponerAdiciones(id, [...m.values()]);
+      avisar('Adiciones guardadas. Cocina ya las ve');
+    } finally { await recargar(); }
+  };
+
+  // Cancela todo lo que la mesa tiene abierto (solo caja y administrador).
+  const cancelar = async () => {
+    const ps = vista.orders;
+    const pagado = ps.filter((o) => o.paid).reduce((s, o) => s + o.total, 0);
+    const motivo = await confirmar({
+      titulo: `¿Cancelar todo el pedido de la mesa ${n}?`, peligro: true, icono: 'cerrar', boton: 'Sí, cancelar',
+      texto: `${ps.map((o) => numPedido(o.id)).join(' + ')} · ${dinero(ps.reduce((s, o) => s + o.total, 0))}. La mesa queda libre.${pagado ? ` Ya pagaron ${dinero(pagado)}: recuerda devolver ese dinero.` : ''}`,
+      campo: { label: 'Motivo (opcional)', placeholder: 'El cliente se fue, se acabó el producto…' },
+    });
+    if (motivo === false) return;
+    cancelacion.ejecutar(async () => {
+      const rs = await Promise.allSettled(ps.map((o) => pedidos.cancelar(o.id, typeof motivo === 'string' ? motivo : '')));
+      await recargar();
+      if (rs.some((r) => r.status === 'rejected')) throw new Error('No se pudo cancelar todo. Revisa la cuenta e intenta de nuevo.');
+      avisar(`Pedido de la mesa ${n} cancelado`);
+    });
+  };
+
   return (
     <>
       <Link to="/salon" className="btn btn-texto volver"><Icono n="atras" size={18} /> Mesas</Link>
@@ -104,6 +164,7 @@ export default function MesaCuenta() {
                       <strong>{l.p.title}</strong><Frases c={l.extra ? { ...l.extra, note: undefined } : null} />
                       {!abierta && conNota && <span className="lleva-nota-txt">Nota: {conNota}</span>}
                     </div>
+                    {!esAdicion(l.p) && <FlechaAdiciones nombre={l.p.title} tiene={adicionesDe(l.extra).length > 0} abrir={() => setAdicionar(i)} />}
                     <button type="button" className={`lleva-nota-btn ${conNota ? 'tiene' : ''}`} aria-expanded={abierta}
                       aria-label={`Nota para ${l.p.title}`} title="Nota para este producto" onClick={() => setNotaAbierta(abierta ? null : i)}>
                       <Icono n="nota" size={18} />
@@ -125,35 +186,103 @@ export default function MesaCuenta() {
           )}
 
           <section className="caja-items">
-            <h2 className="caja-sub">En la cuenta <span className="muted">{vista.orders.length} {vista.orders.length === 1 ? 'pedido' : 'pedidos'}</span></h2>
+            <div className="caja-sub-fila">
+              <h2 className="caja-sub">En la cuenta <span className="muted">{vista.orders.length} {vista.orders.length === 1 ? 'pedido' : 'pedidos'}</span></h2>
+              {vista.orders.length > 0 && (
+                <MenuMas titulo={`Mesa ${n}`}>{(cerrar) => {
+                  const op = (texto: string, icono: NombreIcono, fn: () => void, peligro = false) => (
+                    <button type="button" role="menuitem" className={peligro ? 'peligro' : ''} disabled={cancelacion.ocupado} onClick={() => { cerrar(); fn(); }}><Icono n={icono} size={19} /> {texto}</button>
+                  );
+                  return (
+                    <>
+                      {enCocina && vista.orders.some((o) => !o.paid) && op('Cobrar antes de servir', 'billete', () => setCobrarAntes(true))}
+                      {op('Cambiar de mesa', 'mesa', () => setMover(true))}
+                      {(puedeCaja || vista.orders.some(admiteEliminar)) && <hr />}
+                      {vista.orders.some(admiteEliminar) && op('Eliminar producto', 'basura', () => setEliminar(true), true)}
+                      {puedeCaja && op('Cancelar pedido', 'cerrar', cancelar, true)}
+                    </>
+                  );
+                }}</MenuMas>
+              )}
+            </div>
             {vista.orders.length === 0 ? (
               <Vacio icono="mesa"><strong>La mesa no tiene pedidos</strong><span className="muted chico">Toca los productos para armar el pedido.</span></Vacio>
-            ) : vista.orders.map((o) => (
-              <div key={o.id} className="caja-orden">
-                <div className="caja-orden-cab">
-                  <span>{numPedido(o.id)}{esAgregado(o, vista.orders) ? ' · agregado' : ''}</span>
-                  <span className="caja-orden-estados">{o.paid && <span className="caja-pagado"><Icono n="check" size={13} /> Pagado</span>}<span className={`caja-estado e-${o.status.toLowerCase()}`}>{ESTADO[o.status]}</span></span>
-                </div>
-                {o.items.map((it, i) => (
-                  <div key={i} className="caja-linea">
-                    <span className="caja-cant">{it.quantity}×</span>
-                    <div className="caja-linea-info"><strong>{it.name}</strong><Frases c={it.custom} /></div>
-                    <b className="caja-precio">{dinero(it.price * it.quantity)}</b>
-                  </div>
-                ))}
-                {o.note && <p className="caja-nota-orden">Nota: {o.note}</p>}
-                {admiteObservaciones(o) && <button type="button" className="btn btn-borde btn-chico obs-abrir" onClick={() => setObservar(o)}><Icono n="nota" size={16} /> Observaciones</button>}
-              </div>
-            ))}
+            ) : <EnCuenta orders={vista.orders} observar={setObservarSolo} adicionar={setAdicionarEnviado} />}
           </section>
 
           {vista.orders.length > 0 && <PanelCobro key={vista.orders.map((o) => `${o.id}${o.paid ? 'p' : ''}`).join('-')} mesa={n} cuenta={vista} pendiente={lineas.length > 0} listo={cobrada} pagada={recargar} />}
         </aside>
       </div>
 
-      {observar && <Observaciones ps={[observar]} cerrar={() => setObservar(null)} listo={() => { recargar(); }} />}
+      {cobrarAntes && vista.orders.length > 0 && (
+        <Hoja titulo="Cobrar antes de servir" icono="billete" tono="ok" sub={`Mesa ${n}`} cerrar={() => setCobrarAntes(false)}>
+          <PanelCobro antes mesa={n} cuenta={vista} pendiente={lineas.length > 0} listo={() => { setCobrarAntes(false); cobrada(); }} pagada={() => { setCobrarAntes(false); recargar(); }} />
+        </Hoja>
+      )}
+      {mover && <CambiarMesa mesa={n} cerrar={() => setMover(false)} listo={(nueva) => navegar(`/mesa/${nueva}`, { replace: true })} />}
+      {eliminar && <EliminarProducto ps={vista.orders} cerrar={() => setEliminar(false)} listo={() => { recargar(); }} />}
+      {adicionar !== null && lineas[adicionar] && (
+        <Adiciones nombre={lineas[adicionar].p.title} unidades={Array.from({ length: lineas[adicionar].n }, () => adicionesDe(lineas[adicionar].extra))}
+          cerrar={() => setAdicionar(null)} guardar={(us) => { setNotaAbierta(null); setLineas((ls) => repartirAdiciones(ls, adicionar, us)); }} />
+      )}
+      {adicionarEnviado && (
+        <Adiciones nombre={adicionarEnviado.it.name} unidades={editablesDe(adicionarEnviado).map(() => adicionesDe(adicionarEnviado.it.custom))}
+          cerrar={() => setAdicionarEnviado(null)} guardar={(us) => ponerAdiciones(adicionarEnviado, us)} />
+      )}
+      {observarSolo && <Observaciones ps={vista.orders} solo={observarSolo} cerrar={() => setObservarSolo(null)} listo={() => { recargar(); }} />}
       {agregar && <TomarPedido destino={{ tipo: 'mesa', mesa: n }} cerrar={() => setAgregar(false)} listo={() => { setAgregar(false); recargar(); }} />}
     </>
+  );
+}
+
+/** Lo que ya pidió la mesa, como una sola lista: si piden otro igual se suma (2×), aunque sea en otro pedido. */
+/** Las unidades de un producto de la cuenta que todavía admiten adiciones (siguen en cocina y sin pagar). */
+const editablesDe = (g: ItemJunto) => g.partes.flatMap(({ p, it }) => (admiteEliminar(p) && it.lineId ? Array.from({ length: it.quantity }, () => ({ id: p.id, lineId: it.lineId! })) : []));
+
+function EnCuenta({ orders, observar, adicionar }: { orders: CuentaMesa['orders']; observar: (lineas: number[]) => void; adicionar: (g: ItemJunto) => void }) {
+  // Si toda la mesa va igual, el estado sale una sola vez arriba; si no, en cada producto.
+  const igual = new Set(orders.map((o) => `${o.status}${o.paid}`)).size === 1;
+  const sellos = (partes: { estado: CuentaMesa['orders'][number]['status']; pagado: boolean; n: number }[]) => {
+    const total = partes.reduce((s, x) => s + x.n, 0);
+    const pagados = partes.filter((x) => x.pagado).reduce((s, x) => s + x.n, 0);
+    const estados = [...new Set(partes.map((x) => x.estado))].map((e) => ({ e, n: partes.filter((x) => x.estado === e).reduce((s, x) => s + x.n, 0) }));
+    return (
+      <span className="caja-orden-estados">
+        {pagados > 0 && <span className="caja-pagado"><Icono n="check" size={13} /> {pagados < total && `${pagados} `}Pagado</span>}
+        {estados.map(({ e, n }) => <span key={e} className={`caja-estado e-${e.toLowerCase()}`}>{estados.length > 1 && `${n} `}{ESTADO[e]}</span>)}
+      </span>
+    );
+  };
+  return (
+    <div className="caja-orden">
+      <div className="caja-orden-cab">
+        <span>{orders.map((o) => numPedido(o.id)).join(' + ')}</span>
+        {igual && sellos([{ estado: orders[0].status, pagado: orders[0].paid, n: 1 }])}
+      </div>
+      {juntarItems(orders).map((g) => {
+        const { clave, it, partes } = g;
+        const conFlecha = !esAdicion({ category: it.category ?? '' }) && editablesDe(g).length > 0;
+        const editables = partes.flatMap((x) => (admiteObservaciones(x.p) && x.it.lineId ? [x.it.lineId] : []));
+        const nota = it.custom?.note?.trim();
+        return (
+        <div key={clave} className={`caja-linea ${editables.length || conFlecha ? 'fuera-linea' : ''}`}>
+          <span className="caja-cant">{it.quantity}×</span>
+          <div className="caja-linea-info">
+            <strong>{it.name}</strong><Frases c={it.custom} />
+            {!igual && <div className="caja-linea-estados">{sellos(partes.map((x) => ({ estado: x.p.status, pagado: x.p.paid, n: x.it.quantity })))}</div>}
+          </div>
+          {conFlecha && <FlechaAdiciones nombre={it.name} tiene={adicionesDe(it.custom).length > 0} abrir={() => adicionar(g)} />}
+          {editables.length > 0 && (
+            <button type="button" className={`lleva-nota-btn ${nota ? 'tiene' : ''}`} aria-label={`Observaciones de ${it.name}`} title="Observaciones de este producto" onClick={() => observar(editables)}>
+              <Icono n="nota" size={18} />
+            </button>
+          )}
+          <b className="caja-precio">{dinero(it.price * it.quantity)}</b>
+        </div>
+        );
+      })}
+      {orders.filter((o) => o.note).map((o) => <p key={o.id} className="caja-nota-orden">Nota{orders.length > 1 && ` ${numPedido(o.id)}`}: {o.note}</p>)}
+    </div>
   );
 }
 
@@ -163,7 +292,8 @@ function billetes(total: number) {
   return [...new Set([r(10_000), r(20_000), r(50_000), r(100_000)])].filter((v) => v > total).slice(0, 3);
 }
 
-function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; cuenta: CuentaMesa; pendiente: boolean; listo: () => void; pagada: () => void }) {
+/** Cobro de la mesa. Con `antes` cobra lo que cocina aún no termina y deja la mesa abierta (se abre desde los tres puntos). */
+function PanelCobro({ mesa, cuenta, pendiente, antes = false, listo, pagada }: { antes?: boolean; mesa: number; cuenta: CuentaMesa; pendiente: boolean; listo: () => void; pagada: () => void }) {
   const { negocio } = useNegocio();
   const medios = negocio?.paymentMethods?.length ? negocio.paymentMethods : METODOS;
   const [elegido, setElegido] = useState<MetodoPago | null>(null);
@@ -179,35 +309,30 @@ function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; 
   const vueltas = entregado != null ? entregado - total : null;
   useEffect(() => { setRecibido(null); setOtro(''); }, [total, pago]);
 
-  // El cobro cierra la mesa: se toca dos veces para no cobrar por error.
-  const [confirmar, setConfirmar] = useState(false);
-  useEffect(() => { if (!confirmar) return; const t = setTimeout(() => setConfirmar(false), 12000); return () => clearTimeout(t); }, [confirmar]);
   const [error, setError] = useState<string | null>(null);
   const [obs, setObs] = useState('');
   const { ocupado, ejecutar } = useAccion();
   const falta = pago === 'EFECTIVO' && vueltas != null && vueltas < 0;
-  // Cobrar antes de servir: si cocina todavía tiene algo de la mesa, se cobra sin cerrarla.
   // Cuando ya se sirvió y todo está pagado, solo queda liberar la mesa.
   const porCobrar = cuenta.orders.some((o) => !o.paid);
   const enCocina = cuenta.orders.some((o) => o.status === 'RECIBIDO' || o.status === 'EN_PREPARACION');
-  const anticipado = porCobrar && enCocina;
+  // Cobrar cierra la mesa: si cocina aún tiene algo, toca esperar o usar «Cobrar antes de servir».
+  const espera = enCocina && !antes;
   const yaPagado = cuenta.paidTotal ?? 0;
 
   const cobrar = () => {
-    if (!confirmar) { setConfirmar(true); return; }
+    setError(null);
     ejecutar(async () => {
-      if (anticipado) {
+      if (antes) {
         const r = await salon.prepagarMesa(mesa, pago, obs.trim());
         avisar(`Mesa ${mesa}: pagó ${dinero(r.total)} en ${PAGO[r.paymentMethod]} antes de servir. Sigue abierta.`);
-        setConfirmar(false);
         pagada();
         return;
       }
       const r = await salon.facturar(mesa, pago, 0, obs.trim());
       avisar(porCobrar ? `Mesa ${mesa} cobrada: ${dinero(r.total)} en ${PAGO[r.paymentMethod]}. Quedó libre.` : `Mesa ${mesa} liberada. Ya estaba pagada.`);
-      setConfirmar(false);
       listo();
-    }, (m) => { setError(m); setConfirmar(false); });
+    }, setError);
   };
 
   // Todo pagado: no se vuelve a cobrar, solo se libera la mesa cuando ya se sirvió.
@@ -222,16 +347,7 @@ function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; 
         {pendiente && <p className="caja-aviso"><Icono n="info" size={16} /> Hay productos sin enviar a cocina. Envíalos o quítalos antes de liberar la mesa.</p>}
         {error && <Aviso>{error}</Aviso>}
         <div className="caja-cobrar-pie">
-          {confirmar && !(ocupado || pendiente || enCocina) ? (
-            <div className="caja-confirmar">
-              <Deslizar texto={`Desliza para liberar la mesa ${mesa}`} icono="mesa" alConfirmar={cobrar} />
-              <button type="button" className="btn btn-texto btn-chico" onClick={() => setConfirmar(false)}>Cancelar</button>
-            </div>
-          ) : (
-            <button className="btn btn-primario btn-grande caja-cobrar" disabled={ocupado || pendiente || enCocina} onClick={cobrar}>
-              <Icono n="mesa" size={18} /> Liberar mesa {mesa}
-            </button>
-          )}
+          <Deslizar texto={`Desliza para liberar la mesa ${mesa}`} icono="mesa" disabled={ocupado || pendiente || enCocina} alConfirmar={cobrar} />
           <p className="muted chico caja-pie">No se cobra otra vez: solo queda libre.</p>
         </div>
       </section>
@@ -279,18 +395,8 @@ function PanelCobro({ mesa, cuenta, pendiente, listo, pagada }: { mesa: number; 
       {pendiente && <p className="caja-aviso"><Icono n="info" size={16} /> Hay productos sin enviar a cocina. Envíalos o quítalos antes de cobrar.</p>}
       {error && <Aviso>{error}</Aviso>}
       <div className="caja-cobrar-pie">
-        {confirmar && !(ocupado || pendiente || falta) ? (
-          <div className="caja-confirmar">
-            <Deslizar texto={`Desliza para cobrar ${dinero(total)}${anticipado ? '' : ' y liberar la mesa'}`} icono="billete" alConfirmar={cobrar} />
-            <button type="button" className="btn btn-texto btn-chico" onClick={() => setConfirmar(false)}>Cancelar</button>
-          </div>
-        ) : (
-          <button className="btn btn-primario btn-grande caja-cobrar" disabled={ocupado || pendiente || falta} onClick={cobrar}>
-            <Icono n="cuenta" size={18} />
-            {`Cobrar ${dinero(total)}${anticipado ? ' antes de servir' : ''} · ${PAGO[pago]}`}
-          </button>
-        )}
-        <p className="muted chico caja-pie">{anticipado ? 'Cocina sigue con el pedido y la mesa sigue abierta hasta que se sirva.' : 'Al cobrar, la mesa queda libre.'}</p>
+        <Deslizar texto={`Desliza para cobrar ${dinero(total)}`} icono="billete" disabled={ocupado || pendiente || falta || espera} alConfirmar={cobrar} />
+        <p className="muted chico caja-pie">{antes ? 'La mesa sigue abierta hasta que se sirva.' : espera ? 'Se activa cuando cocina termine el pedido.' : 'Al cobrar, la mesa queda libre.'}</p>
       </div>
     </section>
   );
