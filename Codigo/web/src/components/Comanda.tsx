@@ -75,6 +75,8 @@ export default function Comanda({ ps, agregados, children, cambios = [], cambios
         <strong className="comanda-donde">{dondeEs(p)}</strong>
         <span className="comanda-hora">{hora(p.createdAt)}</span>
       </div>
+      {/* Para llevar y domicilio: de quién es, para no confundir las bolsas. */}
+      {p.type !== 'mesa' && p.customerName && <p className="comanda-cliente">{p.customerName}</p>}
       <div className="comanda-fila">
         <span className="comanda-num">
           {ps.length > 1 ? 'Pedidos ' : 'Pedido '}
