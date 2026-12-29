@@ -6,11 +6,25 @@ No comparte nada con la app Android anterior (ni servidor, ni base de datos, ni 
 ```
 Web_Restaurante/
 ├── Codigo/
-│   ├── web/          Página web (React + Vite + TypeScript)
-│   └── referencias/  Material de diseño
-└── servidor/         API (Node + Express + PostgreSQL)
-    └── migrations/   000 crea las tablas base · 001–010 el resto · 011 carga el menú inicial (85 productos)
+│   ├── web/              Página web (React + Vite + TypeScript)
+│   │   └── src/
+│   │       ├── modelo/       api (conexión y tipos) · reglas (cálculos del menú, pedidos, mesas y caja)
+│   │       ├── vista/        paginas (una por pantalla) · componentes · estilos
+│   │       └── controlador/  estado (sesión, carrito, negocio) · hooks · navegador
+│   └── referencias/      Material de diseño
+└── servidor/             API (Node + Express + PostgreSQL)
+    ├── server.js         Arranque
+    ├── rutas/            Qué dirección atiende cada controlador y quién puede usarla
+    ├── controladores/    Reciben la petición, la revisan y responden
+    ├── modelos/          Datos: pedidos, productos, mesas, usuarios, jornadas…
+    ├── middlewares/      Permisos por rol, límite de intentos y recepción de imágenes
+    ├── servicios/        Correo, notificaciones e imágenes
+    ├── utilidades/       Validaciones y respuestas comunes
+    ├── config/           Base de datos y roles
+    └── migrations/       000 crea las tablas base · 001–010 el resto · 011 carga el menú inicial (85 productos)
 ```
+
+En el servidor, la vista es la respuesta en JSON; las pantallas están en `web/src/vista`.
 
 ## Qué hace la web (por rol)
 

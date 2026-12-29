@@ -1,32 +1,22 @@
-# React + TypeScript + Vite
+# Página web
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + Vite + TypeScript, organizada en modelo, vista y controlador.
 
-Currently, two official plugins are available:
+| Carpeta de `src` | Qué contiene |
+|---|---|
+| `modelo/api` | Conexión con el servidor, sus direcciones y los tipos de datos |
+| `modelo/reglas` | Cálculos sin pantalla: precios, adiciones, mesas, caja, formatos |
+| `vista/paginas` | Una pantalla por archivo: `cliente`, `personal` y `admin` |
+| `vista/componentes` | Piezas que usan varias pantallas: `comunes`, `pedidos`, `mesas` y `tienda` |
+| `vista/estilos` | CSS. El orden en que se cargan está en `main.tsx` |
+| `controlador/estado` | Sesión, carrito, tienda y datos del negocio |
+| `controlador/hooks` | Carga de datos, acciones y borrador de la mesa |
+| `controlador/navegador` | Botón atrás, teclado del celular, desplazamiento y notificaciones |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+`App.tsx` tiene las rutas y los permisos por rol.
 
-## React Compiler
+## Comandos
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+- `npm run dev`: web en tu PC.
+- `npm run build`: revisa los tipos y compila en `dist`.
+- `npm run lint`: revisa el código.
